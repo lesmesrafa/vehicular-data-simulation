@@ -95,7 +95,9 @@ class WebotsSensors:
         context = multiprocessing.get_context("spawn")
         self._pipe, other_end = context.Pipe()
         self._reader = context.Process(
-            target=_look_around, args=(other_end, home, port, len(others)), daemon=True
+            target=_look_around,
+            args=(other_end, home, port, len(others), len(place.traffic_lights)),
+            daemon=True,
         )
         self._reader.start()
         other_end.close()
@@ -106,12 +108,17 @@ class WebotsSensors:
             raise RuntimeError(f"Webots is not ready after {seconds:g} s: {self._last_words()}")
         self._receive()
 
-    def ask(self, time_s: float, poses: dict[str, Pose], car: str) -> bool:
-        """Ask for the frame of this moment. Not done, and counted, if the last is not ready."""
+    def ask(
+        self, time_s: float, poses: dict[str, Pose], car: str, lamps: list[str | None] = ()
+    ) -> bool:
+        """Ask for the frame of this moment. Not done, and counted, if the last is not ready.
+
+        ``lamps`` says which lamp is on in each traffic light of the place.
+        """
         if self._busy:
             self.skipped += 1
             return False
-        self._pipe.send((time_s, poses[car], [poses[name] for name in self._others]))
+        self._pipe.send((time_s, poses[car], [poses[name] for name in self._others], lamps))
         self._busy = True
         return True
 
@@ -151,7 +158,7 @@ class WebotsSensors:
         self._folder.cleanup()
 
 
-def _look_around(pipe, home: Path, port: int, others: int) -> None:
+def _look_around(pipe, home: Path, port: int, others: int, lights: int) -> None:
     """Runs in its own process: puts the cars in their places and reads the sensors."""
     from PIL import Image
 
@@ -169,10 +176,24 @@ def _look_around(pipe, home: Path, port: int, others: int) -> None:
     lidar.enablePointCloud()
     nodes = [robot.getSelf()] + [robot.getFromDef(f"OTHER{n}") for n in range(others)]
     fields = [(node.getField("translation"), node.getField("rotation")) for node in nodes]
+    emission = [
+        {
+            name: robot.getFromDef(f"LAMP{n}_{name}").getField("emissiveColor")
+            for name in webots_world.LAMP_COLORS
+        }
+        for n in range(lights)
+    ]
+    on: list[str | None] = [None] * lights
     robot.step(step)
     pipe.send(None)
     while (order := pipe.recv()) is not None:
-        time_s, car, rest = order
+        time_s, car, rest, lamps = order
+        for number, lamp in enumerate(lamps):
+            if lamp != on[number]:
+                for name, field in emission[number].items():
+                    color = webots_world.LAMP_COLORS[name] if name == lamp else (0.0, 0.0, 0.0)
+                    field.setSFColor(list(color))
+                on[number] = lamp
         for (translation, rotation), pose in zip(fields, [car, *rest], strict=True):
             translation.setSFVec3f([pose.x, pose.y, 0.0])
             rotation.setSFRotation([0.0, 0.0, 1.0, pose.yaw])

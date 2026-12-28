@@ -8,8 +8,9 @@ On a real place also:
   /tf                    where every vehicle is, for the 3D panel, 20 Hz
   /scene                 streets and buildings
   /scene/cars            the body of every vehicle
-  /scene/lights          the stop lines, in the colour of their traffic light
+  /scene/lights          the lamps that are on in the traffic lights
   /scene/trip            the way of the first vehicle to its destination
+  and those of dashboard.py
 With Webots also, 10 Hz:
   /<vehicle>/camera, /<vehicle>/calibration, /<vehicle>/lidar
 """
@@ -34,13 +35,13 @@ from foxglove.messages import (
     CameraCalibration,
     Color,
     CompressedImage,
-    CubePrimitive,
     FrameTransform,
     FrameTransforms,
     LinePrimitive,
     LinePrimitiveLineType,
     LocationFix,
     LocationFixes,
+    ModelPrimitive,
     PackedElementField,
     PackedElementFieldNumericType,
     Point3,
@@ -49,24 +50,21 @@ from foxglove.messages import (
     Quaternion,
     SceneEntity,
     SceneUpdate,
+    SpherePrimitive,
     TextPrimitive,
     Timestamp,
-    TriangleListPrimitive,
     Vector3,
 )
 
 from vehicle_sim import webots_world
+from vehicle_sim.dashboard import GROUND, CarAt, Dashboard, Health
 from vehicle_sim.fleet import Batch
 from vehicle_sim.geo import LocalOrigin
-from vehicle_sim.place import Mesh, Place, roof, walls
+from vehicle_sim.model3d import read_glb, write_glb
+from vehicle_sim.place import LAMP_AHEAD_M, LAMP_HEIGHTS, Place, parts
 from vehicle_sim.sumo import Trip
 from vehicle_sim.webots_sensors import Frame, pose_of
 from vehicle_sim.webots_sensors import Pose as CarPose
-
-GROUND = "map"  # the frame of the place: x east, y north, z up
-MESSAGE_POINTS = 30_000  # splits big meshes, so that no single message is huge
-LIGHT_COLORS = {"r": (0.95, 0.1, 0.1), "u": (0.95, 0.5, 0.1), "y": (0.95, 0.8, 0.1),
-                "g": (0.1, 0.8, 0.2), "G": (0.1, 0.8, 0.2)}  # fmt: skip
 
 
 def _color(speed_kmh: float) -> Color:
@@ -87,10 +85,14 @@ def _turned(yaw: float) -> Quaternion:
     return Quaternion(x=0, y=0, z=math.sin(yaw / 2), w=math.cos(yaw / 2))
 
 
-def _surface(mesh: Mesh, color: Color) -> TriangleListPrimitive:
-    points = [Point3(x=x, y=y, z=z) for x, y, z in mesh.points]
-    return TriangleListPrimitive(
-        pose=_pose(0, 0, 0), points=points, color=color, indices=mesh.triangles
+def _model(content: bytes) -> ModelPrimitive:
+    # glTF has y up and Foxglove z: a quarter turn about x puts it upright again.
+    upright = Quaternion(x=math.sqrt(0.5), y=0, z=0, w=math.sqrt(0.5))
+    return ModelPrimitive(
+        pose=Pose(position=Vector3(x=0, y=0, z=0), orientation=upright),
+        scale=Vector3(x=1, y=1, z=1),
+        media_type="model/gltf-binary",
+        data=content,
     )
 
 
@@ -182,22 +184,26 @@ class FoxgloveView:
             topic: SceneUpdateChannel(topic, context=self._context)
             for topic in ("/scene", "/scene/cars", "/scene/lights", "/scene/trip")
         }
-        self._still = {"/scene": _still_scene(place), "/scene/cars": _cars(names)}
+        self._still = {"/scene": [_still_scene(place)], "/scene/cars": _cars(names)}
         self._due = set(self._scenes)
-        self._lights: dict[str, str] = {}
+        self._lamps: list[str | None] = []
         self._trip = -1
+        self._dashboard = Dashboard(self._context, place, names[0], [t.street for t in trips])
 
-    def show_place(self, batches: dict[str, Batch], lights: dict[str, str], trip: int) -> None:
+    def show_place(
+        self, batches: dict[str, Batch], lights: dict[str, str], trip: int, health: Health
+    ) -> None:
         """Where the vehicles are now, the traffic lights and the way of the first vehicle."""
         moving = {name: batch.signals[-1] for name, batch in batches.items() if batch.signals}
         if not moving:
             return
         nanos = self._nanos(next(iter(moving.values())).time_s)
-        frames = []
+        frames, cars = [], {}
         for name, signals in moving.items():
             x, y = self._origin.to_local(signals.latitude, signals.longitude)
             pose = pose_of(x, y, signals.heading_deg)
             frames.append(_frame(nanos, GROUND, name, (pose.x, pose.y, 0.0), _turned(pose.yaw)))
+            cars[name] = CarAt(pose.x, pose.y, pose.yaw, signals.speed_kmh)
         self._transforms.log(FrameTransforms(transforms=frames), log_time=nanos)
 
         self._due |= self._newcomers.take()
@@ -205,10 +211,11 @@ class FoxgloveView:
             if topic in self._due:
                 for entity in entities:
                     self._scenes[topic].log(SceneUpdate(entities=[entity]), log_time=nanos)
-        if lights != self._lights or "/scene/lights" in self._due:
-            self._lights = lights
+        lamps = self._place.lamps(lights)
+        if lamps != self._lamps or "/scene/lights" in self._due:
+            self._lamps = lamps
             self._scenes["/scene/lights"].log(
-                SceneUpdate(entities=[self._stop_lines()]), log_time=nanos
+                SceneUpdate(entities=[_glow(self._place, lamps)]), log_time=nanos
             )
         if (trip != self._trip or "/scene/trip" in self._due) and trip < len(self._trips):
             self._trip = trip
@@ -216,23 +223,8 @@ class FoxgloveView:
                 SceneUpdate(entities=[_way(self._trips[trip])]), log_time=nanos
             )
         self._due.clear()
-
-    def _stop_lines(self) -> SceneEntity:
-        points, colors = [], []
-        for line in self._place.stop_lines:
-            state = self._lights.get(line.light, "")
-            letter = state[line.number] if line.number < len(state) else ""
-            color = _rgb(*LIGHT_COLORS.get(letter, (0.5, 0.5, 0.5)))
-            points += [Point3(x=x, y=y, z=z) for x, y, z in line.ends]
-            colors += [color, color]
-        lines = LinePrimitive(
-            type=LinePrimitiveLineType.LineList,
-            pose=_pose(0, 0, 0.05),
-            thickness=0.6,
-            points=points,
-            colors=colors,
-        )
-        return SceneEntity(frame_id=GROUND, id="lights", lines=[lines])
+        samples = batches[self._names[0]].signals
+        self._dashboard.show(nanos, samples, cars, lamps, trip, health)
 
     # Camera and LiDAR
 
@@ -315,45 +307,48 @@ def _frame(
     )
 
 
-def _still_scene(place: Place) -> list[SceneEntity]:
-    entities = [
-        SceneEntity(frame_id=GROUND, id="roads", triangles=[
-            _surface(place.roads, _rgb(0.25, 0.25, 0.28)),
-            _surface(place.dashes, _rgb(0.9, 0.9, 0.9)),
-        ]),
-    ]  # fmt: skip
-    solid, tops = Mesh(), Mesh()
-    for number, building in enumerate(place.buildings, 1):
-        solid.add(*_parts(walls(building)[0]))
-        tops.add(*_parts(roof(building)))
-        if len(solid.points) + len(tops.points) > MESSAGE_POINTS or number == len(place.buildings):
-            entities.append(
-                SceneEntity(frame_id=GROUND, id=f"buildings-{len(entities)}", triangles=[
-                    _surface(solid, _rgb(0.78, 0.7, 0.6)), _surface(tops, _rgb(0.62, 0.42, 0.34))
-                ])
-            )  # fmt: skip
-            solid, tops = Mesh(), Mesh()
-    return entities
+def _still_scene(place: Place) -> SceneEntity:
+    return SceneEntity(frame_id=GROUND, id="place", models=[_model(write_glb(parts(place)))])
 
 
-def _parts(mesh: Mesh) -> tuple[list, list]:
-    return mesh.points, mesh.triangles
+def _glow(place: Place, lamps: list[str | None]) -> SceneEntity:
+    size = Vector3(x=0.26, y=0.26, z=0.26)
+    return SceneEntity(
+        frame_id=GROUND,
+        id="lights",
+        spheres=[
+            SpherePrimitive(
+                pose=_pose(
+                    light.x + math.cos(light.yaw) * LAMP_AHEAD_M,
+                    light.y + math.sin(light.yaw) * LAMP_AHEAD_M,
+                    LAMP_HEIGHTS[lamp],
+                ),
+                size=size,
+                color=_rgb(*webots_world.LAMP_COLORS[lamp]),
+            )
+            for light, lamp in zip(place.traffic_lights, lamps, strict=True)
+            if lamp
+        ],
+    )
 
 
 def _cars(names: list[str]) -> list[SceneEntity]:
     """A body for each vehicle, tied to its frame: only the frame moves."""
+    body, painted = read_glb(webots_world.CAR_MODEL), {}
 
-    def body(first: bool) -> list[CubePrimitive]:
-        paint = _rgb(0.1, 0.45, 0.95) if first else _rgb(0.85, 0.85, 0.88)
-        return [
-            CubePrimitive(pose=_pose(0, 0, 0.65), size=Vector3(x=4.5, y=1.8, z=0.7), color=paint),
-            CubePrimitive(pose=_pose(-0.2, 0, 1.25), size=Vector3(x=2.4, y=1.6, z=0.5),
-                          color=_rgb(0.1, 0.12, 0.15)),
-        ]  # fmt: skip
+    def model(color: tuple | None) -> ModelPrimitive:
+        if color not in painted:
+            for part in body:
+                if part.material.name == "paint" and color:
+                    part.material.color = color
+            painted[color] = _model(write_glb(body))
+        return painted[color]
 
+    colors = [None]  # the first car keeps the colour of the model
+    colors += [webots_world.OTHER_COLORS[n % 4] for n in range(len(names) - 1)]
     return [
-        SceneEntity(frame_id=name, id=name, frame_locked=True, cubes=body(number == 0))
-        for number, name in enumerate(names)
+        SceneEntity(frame_id=name, id=name, frame_locked=True, models=[model(color)])
+        for name, color in zip(names, colors, strict=True)
     ]
 
 

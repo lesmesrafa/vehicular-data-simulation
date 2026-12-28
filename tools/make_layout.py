@@ -1,89 +1,140 @@
-"""Write the layout for Foxglove: ``uv run python tools/make_layout.py``."""
+"""Write the layout for Foxglove: ``uv run python tools/make_layout.py``.
 
+It is the format that *Import from file* reads. The one of ``foxglove.layouts`` is another.
+"""
+
+import json
+from itertools import count
 from pathlib import Path
 
-from foxglove.layouts import (
-    BaseRendererPointCloudTopicSettings,
-    BaseRendererSceneSettings,
-    BaseRendererSceneUpdateTopicSettings,
-    BaseRendererTransforms,
-    ImageConfig,
-    ImageModeConfig,
-    ImagePanel,
-    Layout,
-    MapConfig,
-    MapPanel,
-    SplitContainer,
-    SplitItem,
-    ThreeDeeCameraState,
-    ThreeDeeConfig,
-    ThreeDeePanel,
-)
-
 TARGET = Path(__file__).parents[1] / "layouts/one-car.json"
+CAR = "car-1"
+number = count(1)
+panels: dict[str, dict] = {}
 
 
-def view(title: str, distance: float, phi: float, topics: dict) -> ThreeDeePanel:
+def panel(kind: str, title: str | None = None, **settings) -> str:
+    name = f"{kind}!p{next(number)}"
+    panels[name] = settings | ({"foxglovePanelTitle": title} if title else {})
+    return name
+
+
+def row(first, second, share: float = 50) -> dict:
+    return {"direction": "row", "first": first, "second": second, "splitPercentage": share}
+
+
+def column(first, second, share: float = 50) -> dict:
+    return row(first, second, share) | {"direction": "column"}
+
+
+def view(title: str, distance: float, phi: float, sky: str, shown: list[str]) -> str:
     """The first car from behind, however it turns."""
-    return ThreeDeePanel(
-        title=title,
-        config=ThreeDeeConfig(
-            follow_tf="car-1",
-            fixed_frame="map",
-            follow_mode="follow-pose",
-            scene=BaseRendererSceneSettings(
-                background_color="#10161f", transforms=BaseRendererTransforms(visible=False)
-            ),
-            camera_state=ThreeDeeCameraState(
-                perspective=True, distance=distance, phi=phi, theta_offset=90, fovy=55,
-                near=0.5, far=5000,
-                target=(0, 0, 0), target_offset=(4, 0, 0), target_orientation=(0, 0, 0, 1),
-            ),
-            topics=topics,
-        ),
+    topics = {
+        topic: {"visible": topic in shown}
+        for topic in ("/scene", "/scene/cars", "/scene/lights", "/scene/trip", f"/{CAR}/boxes",
+                      f"/{CAR}/lidar")
+    }  # fmt: skip
+    topics[f"/{CAR}/lidar"] |= {
+        "pointSize": 3, "colorMode": "colormap", "colorMap": "turbo", "colorField": "z",
+    }  # fmt: skip
+    return panel(
+        "3D", title,
+        followTf=CAR, fixedFrame="map", followMode="follow-pose", topics=topics, layers={},
+        scene={"backgroundColor": sky, "transforms": {"visible": False}, "labelScaleFactor": 1},
+        cameraState={
+            "perspective": True, "distance": distance, "phi": phi, "thetaOffset": 90, "fovy": 55,
+            "near": 0.5, "far": 5000, "target": [0, 0, 0], "targetOffset": [4, 0, 0],
+            "targetOrientation": [0, 0, 0, 1],
+        },
     )  # fmt: skip
+
+
+def gauge(title: str, value: str, low: float, high: float, reverse: bool = False) -> str:
+    return panel("Gauge", title, path=f"/{CAR}/signals.{value}", minValue=low, maxValue=high,
+                 colorMode="colormap", colorMap="red-yellow-green", reverse=reverse)  # fmt: skip
+
+
+def bulb(title: str, path: str, rules: list[tuple[str, str, str]]) -> str:
+    return panel(
+        "Indicator", title, path=path, style="bulb", fallbackColor="#505860", fallbackLabel="–",
+        rules=[{"operator": "=", "rawValue": value, "color": color, "label": label}
+               for value, color, label in rules],
+    )  # fmt: skip
+
+
+def plot(title: str, *lines: tuple[str, str]) -> str:
+    return panel(
+        "Plot", title, xAxisVal="timestamp", showLegend=True, isSynced=True, followingViewWidth=60,
+        paths=[{"value": f"/{CAR}/{path}", "label": label, "enabled": True,
+                "timestampMethod": "receiveTime"} for path, label in lines],
+    )  # fmt: skip
+
+
+def drive() -> dict:
+    everything = ["/scene", "/scene/cars", "/scene/lights", "/scene/trip", f"/{CAR}/boxes"]
+    behind = view("Car", 11, 74, "#9fc3e6", everything)
+    lidar = view("LiDAR", 45, 50, "#0b0f16", ["/scene/cars", f"/{CAR}/boxes", f"/{CAR}/lidar"])
+    camera = panel("Image", "Camera", imageMode={
+        "imageTopic": f"/{CAR}/camera", "calibrationTopic": f"/{CAR}/calibration",
+    })  # fmt: skip
+    street_map = panel("map", "Map", layer="map", followTopic="/fleet/gps", zoomLevel=16)
+    return row(column(behind, street_map, 64), column(camera, lidar), 58)
+
+
+def dashboard() -> dict:
+    gauges = row(
+        row(gauge("Speed, km/h", "speed_kmh", 0, 60, True),
+            gauge("Accelerator, %", "accelerator_percent", 0, 100, True)),
+        gauge("Brake, kPa", "brake_kpa", 0, 4000, True), 66,
+    )  # fmt: skip
+    colors = {"red": "#e5342b", "yellow": "#f2b705", "green": "#2fbf5b"}
+    bulbs = row(
+        bulb("Light ahead", f"/{CAR}/state.light_ahead",
+             [(name, color, name) for name, color in colors.items()]),
+        row(bulb("Indicator", f"/{CAR}/state.indicator",
+                 [("left", "#f2b705", "◀ left"), ("right", "#f2b705", "right ▶")]),
+            bulb("Motion", f"/{CAR}/state.motion",
+                 [("moving", "#2fbf5b", "moving"), ("stopped", "#e5342b", "stopped"),
+                  ("parked", "#4b8fe2", "parked")])), 34,
+    )  # fmt: skip
+    states = panel(
+        "StateTransitions", "On the way", isSynced=True,
+        paths=[{"value": f"/{CAR}/state.{value}", "label": label, "enabled": True,
+                "timestampMethod": "receiveTime"}
+               for value, label in (("motion", "Motion"), ("light_ahead", "Light ahead"),
+                                    ("indicator", "Indicator"), ("destination", "Destination"))],
+    )  # fmt: skip
+    plots = column(
+        plot("Speed and pedals", ("signals.speed_kmh", "Speed, km/h"),
+             ("signals.accelerator_percent", "Accelerator, %")),
+        plot("IMU", ("imu.accel_x_mps2", "Forwards, m/s²"), ("imu.accel_y_mps2", "Left, m/s²"),
+             ("imu.gyro_z_dps", "Turning, °/s")),
+    )  # fmt: skip
+    return column(row(gauges, bulbs, 55), row(plots, states, 55), 36)
+
+
+def diagnostics() -> dict:
+    summary = panel("DiagnosticSummary", "Diagnostics – summary", minLevel=0, pinnedIds=[],
+                    hardwareIdFilter="", topicToRender="/diagnostics", sortByLevel=True,
+                    secondsUntilStale=5)  # fmt: skip
+    detail = panel("DiagnosticStatusPanel", "Diagnostics – camera", topicToRender="/diagnostics",
+                   selectedHardwareId=CAR, selectedName="Camera", secondsUntilStale=5)  # fmt: skip
+    log = panel("RosOut", "Events", topicToRender="/events", minLogLevel=1, searchTerms=[])
+    audio = panel("Audio", "Audio", topic=f"/{CAR}/audio", volume=0.5, muted=False,
+                  color="#b56be0", slidingViewWidth=10)  # fmt: skip
+    info = panel("SourceInfo", "Data source info")
+    raw = panel("RawMessages", "State of the car", topicPath=f"/{CAR}/state")
+    return row(column(summary, column(detail, audio, 60), 36), column(log, row(raw, info, 40), 45))
 
 
 def main() -> None:
-    shown = BaseRendererSceneUpdateTopicSettings(visible=True)
-    hidden = BaseRendererSceneUpdateTopicSettings(visible=False)
-    points = BaseRendererPointCloudTopicSettings(
-        visible=True, point_size=3, color_mode="colormap", color_map="turbo", color_field="z"
-    )
-    no_points = BaseRendererPointCloudTopicSettings(visible=False)
-    places = ("/scene", "/scene/lights", "/scene/trip")
-    behind = view(
-        "Car", 16, 70,
-        {topic: shown for topic in (*places, "/scene/cars")} | {"/car-1/lidar": no_points},
-    )  # fmt: skip
-    lidar = view(
-        "LiDAR", 45, 50,
-        {topic: hidden for topic in places} | {"/scene/cars": shown, "/car-1/lidar": points},
-    )  # fmt: skip
-    camera = ImagePanel(
-        title="Camera",
-        config=ImageConfig(
-            image_mode=ImageModeConfig(
-                image_topic="/car-1/camera", calibration_topic="/car-1/calibration"
-            )
-        ),
-    )
-    street_map = MapPanel(
-        title="Map", config=MapConfig(layer="map", follow_topic="/fleet/gps", zoom_level=16)
-    )
-    left = SplitContainer(
-        direction="column",
-        items=[
-            SplitItem(proportion=3, content=behind),
-            SplitItem(proportion=2, content=street_map),
-        ],
-    )
-    right = SplitContainer(
-        direction="column", items=[SplitItem(content=camera), SplitItem(content=lidar)]
-    )
-    content = SplitContainer(items=[SplitItem(content=left), SplitItem(content=right)])
+    tabs = [("Drive", drive()), ("Dashboard", dashboard()), ("Diagnostics", diagnostics())]
+    tab = panel("Tab", activeTabIdx=0,
+                tabs=[{"title": title, "layout": layout} for title, layout in tabs])  # fmt: skip
+    layout = {"configById": panels, "globalVariables": {}, "userNodes": {},
+              "playbackConfig": {"speed": 1}, "layout": tab}  # fmt: skip
     TARGET.parent.mkdir(exist_ok=True)
-    TARGET.write_text(Layout(content=content).to_json() + "\n")
+    TARGET.write_text(json.dumps(layout, indent=1, ensure_ascii=False) + "\n")
 
 
 if __name__ == "__main__":

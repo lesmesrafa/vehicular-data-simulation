@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from vehicle_sim import fleet, place, sumo
+from vehicle_sim.dashboard import Health
 from vehicle_sim.foxglove_view import FoxgloveView, car_pose
 from vehicle_sim.stream import StreamServer
 from vehicle_sim.webots_sensors import WebotsSensors
@@ -56,7 +57,8 @@ async def run(
     first = everyone[0]
     stream = StreamServer(frozenset(everyone))
     view = sensors = None
-    busy = 0.0
+    busy = late_ms = 0.0
+    points = 0
     if options.sensors and (scenario.place is None or options.foxglove_port is None):
         raise ValueError("camera and LiDAR need a real place and Foxglove")
     with tempfile.TemporaryDirectory(prefix="vehicle-sim-") as work:
@@ -89,14 +91,24 @@ async def run(
                 if view:
                     view.show(batches)
                     if scenario.place:
-                        view.show_place(batches, traffic.lights, batches[first].trip)
+                        health = Health(
+                            late_ms=late_ms,
+                            clients=stream.clients,
+                            sensors=sensors is not None,
+                            frames=report.frames,
+                            frames_skipped=sensors.skipped if sensors else 0,
+                            points=points,
+                        )
+                        view.show_place(batches, traffic.lights, batches[first].trip, health)
                 if sensors:
                     if frame := sensors.frame():
                         view.show_frame(frame)
                         report.frames += 1
+                        points = len(frame.points) // 12
                     if batches[first].gps:  # ten times a second
                         poses = {n: car_pose(scenario.origin, b) for n, b in batches.items()}
-                        sensors.ask(batches[first].signals[-1].time_s, poses, first)
+                        lamps = scene.lamps(traffic.lights)
+                        sensors.ask(batches[first].signals[-1].time_s, poses, first, lamps)
                 report.values += sum(batch.values for batch in batches.values())
                 report.simulated_s = time_s
                 now = time.monotonic()

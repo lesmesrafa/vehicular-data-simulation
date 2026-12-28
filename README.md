@@ -23,7 +23,11 @@ uv run vehicle-sim-live --sensors --webots ~/path/to/Webots.app
 
 In Foxglove, choose *Open connection*, *Foxglove WebSocket* and `ws://localhost:8765`, and then
 *Import from file* in the layout menu with [layouts/one-car.json](layouts/one-car.json).
-It has four views: the car from behind in 3D, the map, the camera, and what the LiDAR sees.
+It has three tabs:
+
+- **Drive:** the car from behind, the map, the camera, and what the LiDAR sees.
+- **Dashboard:** gauges, the light ahead, the indicators, and graphs.
+- **Diagnostics:** how each sensor is doing, the events on the way, the sound of the car and the raw data.
 
 Without `--sensors` it does not need Webots, and there is no camera or LiDAR.
 
@@ -139,7 +143,10 @@ opposite sign.
 - The values are plausible, not measured: the car is a generic mid-size one.
 - The place is flat. The number of lanes, the timing of the traffic lights and the height of most
   buildings are made up; see [the map data](src/vehicle_sim/places/README.md).
-- The camera sees plain houses and cars: no trees, people, parked cars or traffic lights yet.
+- The fronts of the houses are drawn, not photographed: they are not the real ones. There are no people,
+  parked cars or bicycles yet.
+- The 3D boxes are where the simulator knows that things are; nothing detects them. The sound of the car
+  is made up from its speed and pedals.
 - `vehicle-sim`, the one that writes files, still uses a made-up grid of streets.
 - The errors of GPS and IMU are typical of automotive parts, not those of a given product. There
   are no tunnels or lost satellites, and the car body does not lean.
@@ -156,4 +163,5 @@ With `WEBOTS_HOME` set, the tests also check the LiDAR in Webots.
 
 ## Licence
 
-The code is MIT. The map data is © OpenStreetMap contributors, under the ODbL.
+The code is MIT. The map data is © OpenStreetMap contributors, under the ODbL. The
+[car model](src/vehicle_sim/models/README.md) is by Cyberbotics, under CC BY 4.0.

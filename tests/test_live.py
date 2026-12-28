@@ -123,6 +123,7 @@ def test_a_client_that_does_not_read_is_dropped(monkeypatch):
 
 def test_a_real_place_is_shown_again_to_whoever_comes_later(tmp_path):
     from vehicle_sim import place
+    from vehicle_sim.dashboard import Health
     from vehicle_sim.fleet import Vehicle
     from vehicle_sim.foxglove_view import FoxgloveView
     from vehicle_sim.state import VehicleState
@@ -142,7 +143,7 @@ def test_a_real_place_is_shown_again_to_whoever_comes_later(tmp_path):
 
     def step(n):
         state = VehicleState(n * 0.05, 48.14925, 11.57525, 90.0, 0.0, 0.0)
-        view.show_place({"car-1": car.advance(state)}, {}, 0)
+        view.show_place({"car-1": car.advance(state)}, {}, 0, Health())
 
     step(1)
     once = Counter(sent)
