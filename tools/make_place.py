@@ -29,9 +29,10 @@ import shapely.ops
 import sumo
 import sumolib
 
-NAME = "salamanca"  # Barrio de Salamanca, Madrid
+NAME = "munich"  # Maxvorstadt, between the Alte Pinakothek and the university
 RELEASE = "2026-12-16.0"
-WEST, SOUTH, EAST, NORTH = -3.6890, 40.4225, -3.6775, 40.4325
+WEST, SOUTH, EAST, NORTH = 11.5660, 48.1440, 11.5845, 48.1545
+ALTITUDE_M = 515.0  # of the ground, about
 ORIGIN = ((SOUTH + NORTH) / 2, (WEST + EAST) / 2)
 TARGET = Path(__file__).parents[1] / "src/vehicle_sim/places"
 
@@ -39,7 +40,7 @@ ROADS = ("trunk", "primary", "secondary", "tertiary", "residential", "unclassifi
 LANES_ONE_WAY = {"trunk": 3, "primary": 3, "secondary": 3, "tertiary": 2}  # others: 1
 LANES_BOTH_WAYS = {"trunk": 4, "primary": 4, "secondary": 4}  # both ways together; others: 2
 SPEED_KMH = {"trunk": 50, "primary": 50, "secondary": 50, "tertiary": 30}  # others: 30
-FLOOR_M, USUAL_FLOORS = 3.2, (5, 6, 6, 7, 7, 8)
+FLOOR_M, USUAL_FLOORS = 3.2, (4, 5, 5, 5, 6)
 
 
 def read(theme: str, kind: str) -> list[dict]:
@@ -216,7 +217,7 @@ def solids(buildings: list[dict], streets: shapely.Geometry) -> list[dict]:
                 "outline": [[round(x, 2), round(y, 2)] for x, y in ring],
                 "roof": roof,
             })  # fmt: skip
-    print(len(made), "buildings")
+    print(len(made), "buildings;", sum(b["height"] is not None for b in buildings), "heights known")
     return made
 
 
@@ -234,7 +235,10 @@ def main() -> None:
         write_osm(roads, signals, osm)
         write_network(osm, TARGET / f"{NAME}.net.xml.gz")
     scene, streets = ground(TARGET / f"{NAME}.net.xml.gz")
-    scene = {"origin": ORIGIN, **scene, "buildings": solids(read("buildings", "building"), streets)}
+    scene = {
+        "origin": ORIGIN, "altitude_m": ALTITUDE_M, **scene,
+        "buildings": solids(read("buildings", "building"), streets),
+    }  # fmt: skip
     text = json.dumps(scene, separators=(",", ":"))
     (TARGET / f"{NAME}.scene.json.gz").write_bytes(gzip.compress(text.encode(), mtime=0))
 

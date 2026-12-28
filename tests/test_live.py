@@ -127,10 +127,10 @@ def test_a_real_place_is_shown_again_to_whoever_comes_later(tmp_path):
     from vehicle_sim.foxglove_view import FoxgloveView
     from vehicle_sim.state import VehicleState
 
-    scenario = sumo.on_place("salamanca")
+    scenario = sumo.on_place("munich")
     view = FoxgloveView("127.0.0.1", free_port(), tmp_path / "run.mcap")
-    trip = sumo.Trip("Calle de Serrano", [(0.0, 0.0), (10.0, 0.0)], 3)
-    view.open_place(place.load("salamanca"), scenario.origin, ["car-1"], [trip])
+    trip = sumo.Trip("Ludwigstraße", [(0.0, 0.0), (10.0, 0.0)], 3)
+    view.open_place(place.load("munich"), scenario.origin, ["car-1"], [trip])
     sent = Counter()
     for topic, channel in list(view._scenes.items()):
         view._scenes[topic] = type(
@@ -138,10 +138,10 @@ def test_a_real_place_is_shown_again_to_whoever_comes_later(tmp_path):
                 sent.update([t]), c.log(message, log_time=log_time))}
         )()  # fmt: skip
     car = Vehicle("car-1", 1, 650.0)
-    car.advance(VehicleState(0.0, 40.4275, -3.68325, 90.0, 0.0, 0.0))
+    car.advance(VehicleState(0.0, 48.14925, 11.57525, 90.0, 0.0, 0.0))
 
     def step(n):
-        state = VehicleState(n * 0.05, 40.4275, -3.68325, 90.0, 0.0, 0.0)
+        state = VehicleState(n * 0.05, 48.14925, 11.57525, 90.0, 0.0, 0.0)
         view.show_place({"car-1": car.advance(state)}, {}, 0)
 
     step(1)

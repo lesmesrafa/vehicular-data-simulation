@@ -66,8 +66,9 @@ class Scenario:
 def on_place(name: str, **settings) -> Scenario:
     """A scenario on the streets of a real place."""
     with gzip.open(PLACES / f"{name}.scene.json.gz", "rt") as file:
-        origin = LocalOrigin(*json.load(file)["origin"])
-    return Scenario(place=name, origin=origin, **settings)
+        data = json.load(file)
+    origin, altitude_m = LocalOrigin(*data["origin"]), data["altitude_m"]
+    return Scenario(place=name, origin=origin, altitude_m=altitude_m, **settings)
 
 
 @dataclass(frozen=True, slots=True)

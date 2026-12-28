@@ -9,18 +9,18 @@ import pytest
 from vehicle_sim import place, sumo, webots_sensors, webots_world
 from vehicle_sim.geo import LocalOrigin
 
-SECONDS = 240
+SECONDS = 320  # long enough for the first trip
 
 
 @pytest.fixture(scope="module")
 def scene():
-    return place.load("salamanca")
+    return place.load("munich")
 
 
 @pytest.fixture(scope="module")
 def driven(tmp_path_factory):
     """One car on real streets: its states and, for each, the traffic lights."""
-    scenario = sumo.on_place("salamanca", vehicles=1, seconds=SECONDS)
+    scenario = sumo.on_place("munich", vehicles=1, seconds=SECONDS)
     traffic = sumo.Traffic(scenario, tmp_path_factory.mktemp("place"))
     states, lights = [], []
     for step in traffic.drive():
@@ -30,7 +30,7 @@ def driven(tmp_path_factory):
 
 
 def test_local_metres_and_degrees_agree():
-    origin = LocalOrigin(40.4275, -3.68325)
+    origin = LocalOrigin(48.14925, 11.57525)
     assert origin.to_local(*origin.to_geo(321.0, -456.0)) == pytest.approx((321.0, -456.0))
     # One minute of latitude is a nautical mile, 1852 m, at 45 degrees.
     assert LocalOrigin(45.0, 0.0).to_local(45.0 + 1 / 60, 0.0)[1] == pytest.approx(1852, abs=1)

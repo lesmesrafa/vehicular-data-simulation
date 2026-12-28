@@ -3,7 +3,7 @@
 Simulates road traffic and gives the signals of each vehicle, named after the
 [COVESA Vehicle Signal Specification](https://covesa.github.io/vehicle_signal_specification/).
 
-What works today: cars drive on the real streets of Barrio de Salamanca in Madrid, each one from
+What works today: cars drive on the real streets of Maxvorstadt in Munich, each one from
 destination to destination, and stream their signals, GPS and IMU live. The first car can also carry a
 camera and a LiDAR. [Foxglove](https://foxglove.dev/download) shows it all in 3D and on a map. The goal
 is up to 100 vehicles with camera and LiDAR on a few of them.
@@ -23,6 +23,7 @@ uv run vehicle-sim-live --sensors --webots ~/path/to/Webots.app
 
 In Foxglove, choose *Open connection*, *Foxglove WebSocket* and `ws://localhost:8765`, and then
 *Import from file* in the layout menu with [layouts/one-car.json](layouts/one-car.json).
+It has four views: the car from behind in 3D, the map, the camera, and what the LiDAR sees.
 
 Without `--sensors` it does not need Webots, and there is no camera or LiDAR.
 

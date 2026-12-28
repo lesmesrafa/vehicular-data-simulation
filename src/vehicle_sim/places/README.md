@@ -1,7 +1,7 @@
 # Map data
 
-`salamanca.net.xml.gz` (streets, for SUMO) and `salamanca.scene.json.gz` (asphalt and buildings) are
-Barrio de Salamanca, Madrid, made by `tools/make_place.py` from Overture Maps release 2026-12-16.0.
+`munich.net.xml.gz` (streets, for SUMO) and `munich.scene.json.gz` (asphalt and buildings) are
+Maxvorstadt, Munich, made by `tools/make_place.py` from Overture Maps release 2026-12-16.0.
 
 © OpenStreetMap contributors, Overture Maps Foundation. This data is under the
 [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/), not under the licence of the

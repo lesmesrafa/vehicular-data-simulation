@@ -1,4 +1,4 @@
-"""Simulate vehicles in real time, on the streets of Barrio de Salamanca in Madrid."""
+"""Simulate vehicles in real time, on the streets of Munich."""
 
 import argparse
 import asyncio
@@ -37,7 +37,7 @@ def main() -> None:
     if args.sensors and (args.no_foxglove or args.grid):
         parser.error("--sensors needs Foxglove and the real streets")
     settings = {"vehicles": args.vehicles, "seconds": args.minutes * 60, "seed": args.seed}
-    scenario = sumo.Scenario(**settings) if args.grid else sumo.on_place("salamanca", **settings)
+    scenario = sumo.Scenario(**settings) if args.grid else sumo.on_place("munich", **settings)
     options = live.LiveOptions(
         host=args.host,
         stream_port=args.port,

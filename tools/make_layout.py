@@ -13,9 +13,6 @@ from foxglove.layouts import (
     Layout,
     MapConfig,
     MapPanel,
-    PlotConfig,
-    PlotPanel,
-    PlotSeries,
     SplitContainer,
     SplitItem,
     ThreeDeeCameraState,
@@ -26,29 +23,42 @@ from foxglove.layouts import (
 TARGET = Path(__file__).parents[1] / "layouts/one-car.json"
 
 
-def main() -> None:
-    shown = BaseRendererSceneUpdateTopicSettings(visible=True)
-    lidar = BaseRendererPointCloudTopicSettings(
-        visible=True, point_size=3, color_mode="colormap", color_map="turbo", color_field="z"
-    )
-    scene = ThreeDeePanel(
-        title="3D",
+def view(title: str, distance: float, phi: float, topics: dict) -> ThreeDeePanel:
+    """The first car from behind, however it turns."""
+    return ThreeDeePanel(
+        title=title,
         config=ThreeDeeConfig(
             follow_tf="car-1",
             fixed_frame="map",
             follow_mode="follow-pose",
             scene=BaseRendererSceneSettings(
-                background_color="#1b2430", transforms=BaseRendererTransforms(visible=False)
+                background_color="#10161f", transforms=BaseRendererTransforms(visible=False)
             ),
             camera_state=ThreeDeeCameraState(
-                perspective=True, distance=45, phi=62, theta_offset=90, fovy=50, near=0.5, far=5000,
-                target=(0, 0, 0), target_offset=(6, 0, 0), target_orientation=(0, 0, 0, 1),
+                perspective=True, distance=distance, phi=phi, theta_offset=90, fovy=55,
+                near=0.5, far=5000,
+                target=(0, 0, 0), target_offset=(4, 0, 0), target_orientation=(0, 0, 0, 1),
             ),
-            topics={
-                "/scene": shown, "/scene/cars": shown, "/scene/lights": shown,
-                "/scene/trip": shown, "/car-1/lidar": lidar,
-            },
+            topics=topics,
         ),
+    )  # fmt: skip
+
+
+def main() -> None:
+    shown = BaseRendererSceneUpdateTopicSettings(visible=True)
+    hidden = BaseRendererSceneUpdateTopicSettings(visible=False)
+    points = BaseRendererPointCloudTopicSettings(
+        visible=True, point_size=3, color_mode="colormap", color_map="turbo", color_field="z"
+    )
+    no_points = BaseRendererPointCloudTopicSettings(visible=False)
+    places = ("/scene", "/scene/lights", "/scene/trip")
+    behind = view(
+        "Car", 16, 70,
+        {topic: shown for topic in (*places, "/scene/cars")} | {"/car-1/lidar": no_points},
+    )  # fmt: skip
+    lidar = view(
+        "LiDAR", 45, 50,
+        {topic: hidden for topic in places} | {"/scene/cars": shown, "/car-1/lidar": points},
     )  # fmt: skip
     camera = ImagePanel(
         title="Camera",
@@ -59,25 +69,19 @@ def main() -> None:
         ),
     )
     street_map = MapPanel(
-        title="GPS", config=MapConfig(layer="map", follow_topic="/fleet/gps", zoom_level=16)
+        title="Map", config=MapConfig(layer="map", follow_topic="/fleet/gps", zoom_level=16)
     )
-    plot = PlotPanel(
-        title="Speed and pedals",
-        config=PlotConfig(
-            paths=[
-                PlotSeries(value="/car-1/signals.speed_kmh", label="Speed, km/h"),
-                PlotSeries(value="/car-1/signals.accelerator_percent", label="Accelerator, %"),
-            ],
-            following_view_width=60,
-        ),
-    )
-    side = SplitContainer(
+    left = SplitContainer(
         direction="column",
-        items=[SplitItem(content=panel) for panel in (camera, street_map, plot)],
+        items=[
+            SplitItem(proportion=3, content=behind),
+            SplitItem(proportion=2, content=street_map),
+        ],
     )
-    content = SplitContainer(
-        items=[SplitItem(proportion=2, content=scene), SplitItem(proportion=1, content=side)]
+    right = SplitContainer(
+        direction="column", items=[SplitItem(content=camera), SplitItem(content=lidar)]
     )
+    content = SplitContainer(items=[SplitItem(content=left), SplitItem(content=right)])
     TARGET.parent.mkdir(exist_ok=True)
     TARGET.write_text(Layout(content=content).to_json() + "\n")
 
