@@ -34,7 +34,7 @@
     "transforms": {
      "visible": false
     },
-    "labelScaleFactor": 1
+    "labelScaleFactor": 0.24
    },
    "cameraState": {
     "perspective": true,
@@ -97,7 +97,7 @@
     "transforms": {
      "visible": false
     },
-    "labelScaleFactor": 1
+    "labelScaleFactor": 0.24
    },
    "cameraState": {
     "perspective": true,

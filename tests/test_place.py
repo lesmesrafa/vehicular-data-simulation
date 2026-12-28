@@ -86,9 +86,7 @@ def test_the_world_for_webots(scene, tmp_path):
 
 @pytest.mark.skipif("WEBOTS_HOME" not in os.environ, reason="needs Webots")
 def test_the_lidar_sees_the_buildings_where_they_are(scene):
-    sensors = webots_sensors.WebotsSensors(
-        scene, [], Path(os.environ["WEBOTS_HOME"]), 320, 180, port=1311
-    )
+    sensors = webots_sensors.WebotsSensors(scene, [], Path(os.environ["WEBOTS_HOME"]), 320, 180)
     try:
         sensors.wait()
         light = scene.traffic_lights[0]

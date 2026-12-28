@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import json
+import signal
 from pathlib import Path
 
 from vehicle_sim import live, sumo
@@ -49,6 +50,8 @@ def main() -> None:
     print(f"Stream on {args.host}:{args.port}: send a name, from car-1 to car-{args.vehicles}")
     if not args.no_foxglove:
         print(f"Foxglove: open a connection to ws://{args.host}:{args.foxglove_port}")
+    # Stopping it from outside must also stop Webots, as Ctrl+C does.
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
         report = asyncio.run(live.run(scenario, options))
     except KeyboardInterrupt:

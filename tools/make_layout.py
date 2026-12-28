@@ -40,7 +40,7 @@ def view(title: str, distance: float, phi: float, sky: str, shown: list[str]) ->
     return panel(
         "3D", title,
         followTf=CAR, fixedFrame="map", followMode="follow-pose", topics=topics, layers={},
-        scene={"backgroundColor": sky, "transforms": {"visible": False}, "labelScaleFactor": 1},
+        scene={"backgroundColor": sky, "transforms": {"visible": False}, "labelScaleFactor": 0.24},
         cameraState={
             "perspective": True, "distance": distance, "phi": phi, "thetaOffset": 90, "fovy": 55,
             "near": 0.5, "far": 5000, "target": [0, 0, 0], "targetOffset": [4, 0, 0],

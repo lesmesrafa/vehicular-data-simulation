@@ -9,6 +9,7 @@ import io
 import math
 import multiprocessing
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -66,6 +67,12 @@ def find_webots(home: Path | None = None) -> tuple[Path, Path]:
     )
 
 
+def _free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
 class WebotsSensors:
     """Starts Webots, asks it for frames and stops it."""
 
@@ -76,12 +83,12 @@ class WebotsSensors:
         home: Path | None = None,
         width: int = 1280,
         height: int = 720,
-        port: int = 1299,
     ):
         self.skipped = 0
         self._others = others
         self._busy = True  # until it says that it is ready
         home, program = find_webots(home)
+        port = _free_port()  # so that two runs, or another Webots, do not get in the way
         self._folder = tempfile.TemporaryDirectory(prefix="vehicle-sim-webots-")
         folder = Path(self._folder.name)
         world = webots_world.write(place, others, width, height, folder)
