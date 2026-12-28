@@ -9,6 +9,7 @@ dependencies = [
     # 1.29.0 and not 1.29.0.1: the later one has no macOS wheel. sumo-data holds the libraries
     # of eclipse-sumo and must be the same version, which eclipse-sumo itself does not ask for.
     "eclipse-sumo==1.29.0",
+    "foxglove-sdk>=0.34.0",
     "sumo-data==1.29.0",
     "sumolib==1.29.0",
     "traci==1.29.0",
@@ -16,6 +17,7 @@ dependencies = [
 
 [project.scripts]
 vehicle-sim = "vehicle_sim.cli:main"
+vehicle-sim-live = "vehicle_sim.live_cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.8"]

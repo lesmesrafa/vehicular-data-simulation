@@ -41,6 +41,7 @@ class Scenario:
     step_s: float = 0.05
     # Where on Earth the made-up grid is laid.
     origin: LocalOrigin = LocalOrigin(40.4168, -3.7038)
+    altitude_m: float = 650.0
 
     @property
     def settle_s(self) -> float:

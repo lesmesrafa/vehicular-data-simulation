@@ -1,0 +1,50 @@
+"""Simulate up to 100 vehicles and stream them in real time."""
+
+import argparse
+import asyncio
+import json
+from pathlib import Path
+
+from vehicle_sim import live, sumo
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="vehicle-sim-live", description=__doc__)
+    parser.add_argument("--vehicles", type=int, default=100, help="Vehicles on the road.")
+    parser.add_argument("--minutes", type=float, default=15.0, help="Length of the run.")
+    parser.add_argument("--seed", type=int, default=1, help="Same seed, same drive.")
+    parser.add_argument("--host", default="127.0.0.1",
+                        help="Address to listen on. The default only serves this computer; "
+                             "there is no password.")  # fmt: skip
+    parser.add_argument("--port", type=int, default=7800, help="Port of the stream.")
+    parser.add_argument("--foxglove-port", type=int, default=8765, help="Port for Foxglove.")
+    parser.add_argument("--no-foxglove", action="store_true", help="Only the stream.")
+    parser.add_argument("--record", type=Path, metavar="FILE.mcap",
+                        help="Also save what Foxglove shows.")  # fmt: skip
+    args = parser.parse_args()
+    if args.minutes <= 0:
+        parser.error("--minutes must be more than 0")
+    if not 1 <= args.vehicles <= 100:
+        parser.error("--vehicles must be from 1 to 100")
+    if args.record and args.no_foxglove:
+        parser.error("--record needs Foxglove")
+    scenario = sumo.Scenario(vehicles=args.vehicles, seconds=args.minutes * 60, seed=args.seed)
+    options = live.LiveOptions(
+        host=args.host,
+        stream_port=args.port,
+        foxglove_port=None if args.no_foxglove else args.foxglove_port,
+        recording=args.record,
+    )
+    print(f"Stream on {args.host}:{args.port}: send a name, from car-1 to car-{args.vehicles}")
+    if not args.no_foxglove:
+        print(f"Foxglove: open a connection to ws://{args.host}:{args.foxglove_port}")
+    try:
+        report = asyncio.run(live.run(scenario, options))
+    except KeyboardInterrupt:
+        print("Stopped.")
+        return
+    print(json.dumps(report.as_dict(), indent=2))
+
+
+if __name__ == "__main__":
+    main()
