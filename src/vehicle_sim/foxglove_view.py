@@ -86,10 +86,9 @@ def _turned(yaw: float) -> Quaternion:
 
 
 def _model(content: bytes) -> ModelPrimitive:
-    # glTF has y up and Foxglove z: a quarter turn about x puts it upright again.
-    upright = Quaternion(x=math.sqrt(0.5), y=0, z=0, w=math.sqrt(0.5))
+    # glTF has y up. Foxglove turns it upright by itself: turning it here too lays it on its side.
     return ModelPrimitive(
-        pose=Pose(position=Vector3(x=0, y=0, z=0), orientation=upright),
+        pose=_pose(0, 0, 0),
         scale=Vector3(x=1, y=1, z=1),
         media_type="model/gltf-binary",
         data=content,

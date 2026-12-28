@@ -30,7 +30,7 @@ def column(first, second, share: float = 50) -> dict:
 def view(title: str, distance: float, phi: float, sky: str, shown: list[str]) -> str:
     """The first car from behind, however it turns."""
     topics = {
-        topic: {"visible": topic in shown}
+        topic: {"visible": topic in shown, "showOutlines": topic.endswith("/boxes")}
         for topic in ("/scene", "/scene/cars", "/scene/lights", "/scene/trip", f"/{CAR}/boxes",
                       f"/{CAR}/lidar")
     }  # fmt: skip

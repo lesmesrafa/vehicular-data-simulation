@@ -6,22 +6,28 @@
    "followMode": "follow-pose",
    "topics": {
     "/scene": {
-     "visible": true
+     "visible": true,
+     "showOutlines": false
     },
     "/scene/cars": {
-     "visible": true
+     "visible": true,
+     "showOutlines": false
     },
     "/scene/lights": {
-     "visible": true
+     "visible": true,
+     "showOutlines": false
     },
     "/scene/trip": {
-     "visible": true
+     "visible": true,
+     "showOutlines": false
     },
     "/car-1/boxes": {
-     "visible": true
+     "visible": true,
+     "showOutlines": true
     },
     "/car-1/lidar": {
      "visible": false,
+     "showOutlines": false,
      "pointSize": 3,
      "colorMode": "colormap",
      "colorMap": "turbo",
@@ -69,22 +75,28 @@
    "followMode": "follow-pose",
    "topics": {
     "/scene": {
-     "visible": false
+     "visible": false,
+     "showOutlines": false
     },
     "/scene/cars": {
-     "visible": true
+     "visible": true,
+     "showOutlines": false
     },
     "/scene/lights": {
-     "visible": false
+     "visible": false,
+     "showOutlines": false
     },
     "/scene/trip": {
-     "visible": false
+     "visible": false,
+     "showOutlines": false
     },
     "/car-1/boxes": {
-     "visible": true
+     "visible": true,
+     "showOutlines": true
     },
     "/car-1/lidar": {
      "visible": true,
+     "showOutlines": false,
      "pointSize": 3,
      "colorMode": "colormap",
      "colorMap": "turbo",
