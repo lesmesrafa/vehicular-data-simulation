@@ -10,6 +10,8 @@ dependencies = [
     # of eclipse-sumo and must be the same version, which eclipse-sumo itself does not ask for.
     "eclipse-sumo==1.29.0",
     "foxglove-sdk>=0.34.0",
+    "numpy>=2.4.6",
+    "pillow>=13.0.0",
     "sumo-data==1.29.0",
     "sumolib==1.29.0",
     "traci==1.29.0",

@@ -3,34 +3,46 @@
 Simulates road traffic and gives the signals of each vehicle, named after the
 [COVESA Vehicle Signal Specification](https://covesa.github.io/vehicle_signal_specification/).
 
-The goal is up to 100 vehicles streaming in real time, with camera and LiDAR on a few of them.
-What works today: SUMO drives the traffic, 100 vehicles stream their signals, GPS and IMU live, and
-Foxglove shows them on a map. The drive of one vehicle can also be written as CSV files that a
-replayer of recorded sessions can play back.
+What works today: cars drive on the real streets of Barrio de Salamanca in Madrid, each one from
+destination to destination, and stream their signals, GPS and IMU live. The first car can also carry a
+camera and a LiDAR. [Foxglove](https://foxglove.dev/download) shows it all in 3D and on a map. The goal
+is up to 100 vehicles with camera and LiDAR on a few of them.
 
 ## Quick start
 
 You need [uv](https://github.com/astral-sh/uv). SUMO is installed with the other dependencies
 (on a Mac: Apple silicon and macOS 15 or later).
 
-### Live
+### One car with camera and LiDAR
+
+This also needs [Webots R2027a](https://github.com/cyberbotics/webots/releases).
 
 ```bash
-uv run vehicle-sim-live
+uv run vehicle-sim-live --sensors --webots ~/path/to/Webots.app
 ```
 
-It starts 100 vehicles for 15 minutes and prints how well it kept up at the end. It is ready once
-the traffic has got going, a few seconds after the start.
+In Foxglove, choose *Open connection*, *Foxglove WebSocket* and `ws://localhost:8765`, and then
+*Import from file* in the layout menu with [layouts/one-car.json](layouts/one-car.json).
 
-To see it, open [Foxglove](https://foxglove.dev/download), choose *Open connection*, *Foxglove
-WebSocket* and `ws://localhost:8765`, and add a Map panel with the topic `/fleet/gps`. A vehicle is
-red when stopped and green at 50 km/h. `/car-1/signals` and `/car-1/imu` can go in a Plot panel.
+Without `--sensors` it does not need Webots, and there is no camera or LiDAR.
+
+### More cars
+
+```bash
+uv run vehicle-sim-live --vehicles 100
+```
+
+On the map, a vehicle is red when stopped and green at 50 km/h. At the end the program prints how well it
+kept up with the clock.
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--vehicles` | 100 | Vehicles on the road, up to 100. |
+| `--vehicles` | 1 | Vehicles on the road, up to 100. |
+| `--sensors` | | Camera and LiDAR on the first vehicle. |
+| `--webots FOLDER` | `WEBOTS_HOME`, or the usual place | Where Webots is. |
 | `--minutes` | 15 | Length of the run. |
 | `--seed` | 1 | The same seed gives the same drive. |
+| `--grid` | | A made-up grid and random turns instead of the real streets. |
 | `--port` | 7800 | Port of the stream. |
 | `--foxglove-port` | 8765 | Port for Foxglove; `--no-foxglove` turns it off. |
 | `--record FILE.mcap` | | Also saves what Foxglove shows. |
@@ -71,6 +83,11 @@ SUMO knows nothing of pedals or steering wheels, so the model works them out:
 - **IMU** (100 Hz) from the same motion, plus noise and a slow bias. Axes as in ISO 8855: forwards,
   left, up. Turning left is therefore positive, unlike in the other signals.
 - **GPS** (10 Hz) from the true position, plus noise and an error of a metre or two that wanders.
+
+- **Trips:** each car takes the fastest way to a destination at least 600 m away, parks there for 15 to
+  40 seconds and goes on to the next one. It keeps to one-way streets and stops at red lights.
+- **Camera and LiDAR** (10 Hz, 1280x720 and 32 x 1024 points up to 80 m) from Webots. SUMO moves the car;
+  Webots only looks. If it falls behind, frames are skipped and counted, and the rest goes on.
 
 ## The stream
 
@@ -119,10 +136,13 @@ opposite sign.
 ## Limits
 
 - The values are plausible, not measured: the car is a generic mid-size one.
-- The road network is a made-up, flat grid of streets laid over Madrid.
+- The place is flat. The number of lanes, the timing of the traffic lights and the height of most
+  buildings are made up; see [the map data](src/vehicle_sim/places/README.md).
+- The camera sees plain houses and cars: no trees, people, parked cars or traffic lights yet.
+- `vehicle-sim`, the one that writes files, still uses a made-up grid of streets.
 - The errors of GPS and IMU are typical of automotive parts, not those of a given product. There
   are no tunnels or lost satellites, and the car body does not lean.
-- There is no camera or LiDAR yet. The CSV files have neither GPS errors nor IMU.
+- The CSV files have neither GPS errors nor IMU.
 
 ## Tests
 
@@ -130,3 +150,9 @@ opposite sign.
 uv run pytest
 uv run ruff check
 ```
+
+With `WEBOTS_HOME` set, the tests also check the LiDAR in Webots.
+
+## Licence
+
+The code is MIT. The map data is © OpenStreetMap contributors, under the ODbL.

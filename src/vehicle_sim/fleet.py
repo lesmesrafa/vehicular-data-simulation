@@ -15,6 +15,7 @@ class Batch:
     signals: list[Signals] = field(default_factory=list)
     imu: list[ImuSample] = field(default_factory=list)
     gps: list[GpsFix] = field(default_factory=list)
+    trip: int = 0  # how many trips the vehicle has finished
 
     @property
     def values(self) -> int:
@@ -31,7 +32,7 @@ class Vehicle:
         self._samples = 0
 
     def advance(self, state: VehicleState) -> Batch:
-        batch = Batch()
+        batch = Batch(trip=state.trip)
         for signals in self._model.advance(state):
             batch.signals.append(signals)
             batch.imu.append(self._imu.measure(signals))

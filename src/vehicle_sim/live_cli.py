@@ -1,4 +1,4 @@
-"""Simulate up to 100 vehicles and stream them in real time."""
+"""Simulate vehicles in real time, on the streets of Barrio de Salamanca in Madrid."""
 
 import argparse
 import asyncio
@@ -10,7 +10,7 @@ from vehicle_sim import live, sumo
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="vehicle-sim-live", description=__doc__)
-    parser.add_argument("--vehicles", type=int, default=100, help="Vehicles on the road.")
+    parser.add_argument("--vehicles", type=int, default=1, help="Vehicles on the road, up to 100.")
     parser.add_argument("--minutes", type=float, default=15.0, help="Length of the run.")
     parser.add_argument("--seed", type=int, default=1, help="Same seed, same drive.")
     parser.add_argument("--host", default="127.0.0.1",
@@ -21,6 +21,12 @@ def main() -> None:
     parser.add_argument("--no-foxglove", action="store_true", help="Only the stream.")
     parser.add_argument("--record", type=Path, metavar="FILE.mcap",
                         help="Also save what Foxglove shows.")  # fmt: skip
+    parser.add_argument("--sensors", action="store_true",
+                        help="Camera and LiDAR on the first vehicle, by Webots.")  # fmt: skip
+    parser.add_argument("--webots", type=Path, metavar="FOLDER",
+                        help="Where Webots is, if not in the usual place.")  # fmt: skip
+    parser.add_argument("--grid", action="store_true",
+                        help="A made-up grid and random turns, no real streets.")  # fmt: skip
     args = parser.parse_args()
     if args.minutes <= 0:
         parser.error("--minutes must be more than 0")
@@ -28,12 +34,17 @@ def main() -> None:
         parser.error("--vehicles must be from 1 to 100")
     if args.record and args.no_foxglove:
         parser.error("--record needs Foxglove")
-    scenario = sumo.Scenario(vehicles=args.vehicles, seconds=args.minutes * 60, seed=args.seed)
+    if args.sensors and (args.no_foxglove or args.grid):
+        parser.error("--sensors needs Foxglove and the real streets")
+    settings = {"vehicles": args.vehicles, "seconds": args.minutes * 60, "seed": args.seed}
+    scenario = sumo.Scenario(**settings) if args.grid else sumo.on_place("salamanca", **settings)
     options = live.LiveOptions(
         host=args.host,
         stream_port=args.port,
         foxglove_port=None if args.no_foxglove else args.foxglove_port,
         recording=args.record,
+        sensors=args.sensors,
+        webots=args.webots,
     )
     print(f"Stream on {args.host}:{args.port}: send a name, from car-1 to car-{args.vehicles}")
     if not args.no_foxglove:
