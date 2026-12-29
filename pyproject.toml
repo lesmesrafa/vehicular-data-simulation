@@ -9,6 +9,9 @@ dependencies = [
     # 1.29.0 and not 1.29.0.1: the later one has no macOS wheel. sumo-data holds the libraries
     # of eclipse-sumo and must be the same version, which eclipse-sumo itself does not ask for.
     "eclipse-sumo==1.29.0",
+    "foxglove-sdk>=0.34.0",
+    "numpy>=2.4.6",
+    "pillow>=13.0.0",
     "sumo-data==1.29.0",
     "sumolib==1.29.0",
     "traci==1.29.0",
@@ -16,6 +19,7 @@ dependencies = [
 
 [project.scripts]
 vehicle-sim = "vehicle_sim.cli:main"
+vehicle-sim-live = "vehicle_sim.live_cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.8"]
@@ -35,3 +39,9 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# One-off scripts for the pictures: measuring the aerial photo, and code inside the Unreal editor.
+"tools/street/*" = ["E402", "E501", "E731", "E741", "B007", "B023", "B905", "UP031"]
+"tools/unreal/*" = ["E501", "E731", "E741", "B007", "B023", "B905"]
+"tools/make_*" = ["E501"]

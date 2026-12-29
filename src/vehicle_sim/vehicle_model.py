@@ -50,6 +50,7 @@ class Signals:
 
     time_s: float
     speed_kmh: float
+    accel_mps2: float  # along the vehicle, positive forwards
     accelerator_percent: float
     brake_kpa: float
     steering_deg: float
@@ -141,6 +142,7 @@ class VehicleModel:
         return Signals(
             time_s=time_s,
             speed_kmh=speed * 3.6,
+            accel_mps2=accel,
             accelerator_percent=accelerator,
             brake_kpa=brake,
             steering_deg=self._steering.value,

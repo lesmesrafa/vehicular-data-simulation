@@ -19,3 +19,4 @@ class VehicleState:
     accel_mps2: float  # along the vehicle, positive forwards
     turn_left: bool = False
     turn_right: bool = False
+    trip: int = 0  # how many trips it has finished
