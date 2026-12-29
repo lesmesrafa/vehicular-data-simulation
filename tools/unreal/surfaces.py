@@ -198,6 +198,7 @@ slots = {
     "sidewalks": look("sidewalk", g, {"Size": 180, "Variation": 0.5}, {"Tint": (1.2, 1.47, 1.9)}, slabs),
     "paved": look("paved", g, {"Size": 200, "Variation": 0.5}, {"Tint": (1.2, 1.55, 2.1)}, granite),
     "grass": look("grass", g, {"Size": 140, "Blend": 1, "Variation": 0.5, "Rougher": 0.4}, {"Tint": (0.7, 0.75, 0.7)}, grass),
+    "cycle_red": look("cycle_red", g, {"Size": 700, "Variation": 0.5, "Contrast": 0.6, "Deep": 0.6}, {"Tint": (2.4, 0.5, 0.42), "Mean": (0.13, 0.12, 0.13)}, wide),
     "tiles": r,
     "dark_roofs": look("dark_roof", r, {"Dark": 1}),
     "flat_roofs": look("flat_roof", g, {"Size": 210, "Variation": 0.8, "Contrast": 0.3, "Deep": 0.5}, {"Tint": (1.6, 1.6, 1.55)}, asphalt),

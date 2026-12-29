@@ -23,8 +23,10 @@ PORT = 7830
 QUALITY = 85
 SPLIT = "FOLLOW_SPLIT" in os.environ  # only for measuring: it costs a little time
 STOP = os.path.expanduser("~/webots-bench/unreal/Munich/Saved/stop-follow")
-SPOTS = json.load(open(os.path.expanduser("~/webots-bench/unreal-src/out/unreal/spots.json")))["traffic_lights"]
+SPOTS = json.load(open(os.path.expanduser("~/webots-bench/unreal-src/out/unreal/lod2/spots.json")))["traffic_lights"]
 LAMPS = {"red": (320, (30, 0.6, 0.3)), "yellow": (290, (30, 12, 0.3)), "green": (260, (0.8, 22, 6))}
+WHEELS = json.load(open(os.path.expanduser("~/webots-bench/unreal-src/out/unreal/car/wheels.json")))
+RENEW, WARM = 75, 5  # after how many moments one of the cameras is replaced, and its first pictures that nobody sees
 ROOM = tempfile.mkdtemp(prefix="munich-follow-")
 edit, library = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary
 actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
@@ -115,9 +117,9 @@ class Scene:
         self.size = welcome["width"], welcome["height"]
         self.camera_at, self.made = welcome["camera_at"], []
         self.world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
-        mesh = unreal.load_asset("/Game/car/car/StaticMeshes/car")
+        mesh, *wheels = (unreal.load_asset(f"/Game/loose/{n}/{n}/StaticMeshes/{n}") for n in ("body", "wheel0", "wheel1", "wheel2", "wheel3"))
         slots = [str(slot.material_slot_name) for slot in mesh.static_materials]
-        self.cars = []
+        self.cars, self.wheels, self.rolled, self.last, self.focus = [], [], [], [], None
         for color in welcome["colors"]:
             car = self.add(unreal.StaticMeshActor)
             part = car.static_mesh_component
@@ -126,6 +128,8 @@ class Scene:
             look = part.create_dynamic_material_instance(slots.index("paint"), PAINT)
             look.set_vector_parameter_value("Color", unreal.LinearColor(*(color or (0.02, 0.12, 0.42)), 1))
             self.cars.append(car)
+            self.wheels.append([self.wheel(part, *each) for each in zip(wheels, WHEELS)])
+            self.rolled.append(0.0)
         ball = unreal.load_asset("/Engine/BasicShapes/Sphere.Sphere")
         self.lamps, self.lit = [], [None] * len(SPOTS)
         for light in SPOTS:
@@ -142,7 +146,8 @@ class Scene:
                 part.set_visibility(False)
                 row[name] = part
             self.lamps.append(row)
-        self.eyes = {"camera": self.eye(welcome["camera_angle"]), "chase": self.eye(75)}
+        self.angles = {"camera": welcome["camera_angle"], "chase": 75}
+        self.eyes = {name: self.eye(angle) for name, angle in self.angles.items()}
         self.time_s = self.yaw = None
 
     def add(self, kind):
@@ -150,8 +155,17 @@ class Scene:
         self.made.append(actor)
         return actor
 
-    def eye(self, angle):
-        target = unreal.RenderingLibrary.create_render_target2d(self.world, *self.size, unreal.TextureRenderTargetFormat.RTF_RGBA8)
+    def wheel(self, car, mesh, middle):
+        actor, keep = self.add(unreal.StaticMeshActor), unreal.AttachmentRule.KEEP_RELATIVE
+        part = actor.static_mesh_component
+        part.set_mobility(unreal.ComponentMobility.MOVABLE)
+        part.set_static_mesh(mesh)
+        actor.attach_to_component(car, "", keep, keep, keep, False)
+        part.set_relative_location(unreal.Vector(*middle), False, True)
+        return part
+
+    def eye(self, angle, target=None):
+        target = target or unreal.RenderingLibrary.create_render_target2d(self.world, *self.size, unreal.TextureRenderTargetFormat.RTF_RGBA8)
         part = self.add(unreal.SceneCapture2D).capture_component2d
         for key, value in dict(texture_target=target, capture_every_frame=False, capture_on_movement=False, always_persist_rendering_state=True,
                                capture_source=unreal.SceneCaptureSource.SCS_FINAL_COLOR_LDR, fov_angle=angle).items():
@@ -164,21 +178,45 @@ class Scene:
         part.set_editor_property("post_process_settings", look)
         return part
 
+    def renew(self, name):
+        """A new camera in place of the old one. Unreal 5.9 keeps more and more graphics memory for a camera
+        while things move, several GB in a few minutes, and gives it back only when the camera goes and
+        the garbage is collected, which happens at the end of the editor's frame."""
+        old = self.eyes[name]
+        actor = old.get_owner()
+        new = self.eyes[name] = self.eye(self.angles[name], old.texture_target)
+        new.get_owner().set_actor_transform(actor.get_actor_transform(), False, True)
+        self.made.remove(actor)
+        actors.destroy_actor(actor)
+        for _ in range(WARM):  # its light needs a few pictures to settle
+            new.capture_scene()
+        unreal.SystemLibrary.collect_garbage()
+
     def show(self, order):
-        for car, (x, y, yaw) in zip(self.cars, order["cars"]):
+        for number, (car, (x, y, yaw)) in enumerate(zip(self.cars, order["cars"])):
             car.set_actor_location_and_rotation(*place(x, y, 0, yaw), False, True)
+            if self.last:
+                turn, (before_x, before_y, _) = math.radians(yaw), self.last[number]
+                way = (x - before_x) * math.cos(turn) + (y - before_y) * math.sin(turn)
+                if 0.1 < abs(way) < 5000:  # more is a jump to another place
+                    self.rolled[number] = (self.rolled[number] + math.degrees(way / WHEELS[0][2])) % 360
+                    for wheel in self.wheels[number]:
+                        wheel.set_relative_rotation(unreal.Rotator(roll=0, pitch=-self.rolled[number], yaw=0), False, True)
+        self.last = order["cars"]
         for number, name in enumerate(order["lamps"][: len(self.lamps)]):
             if name != self.lit[number]:
                 for each, part in self.lamps[number].items():
                     part.set_visibility(each == name)
                 self.lit[number] = name
-        x, y, yaw = order["cars"][0]
+        focus = order.get("focus") or 0  # the car that carries both cameras
+        jump, self.focus = focus != self.focus, focus
+        x, y, yaw = order["cars"][focus]
         turn = math.radians(yaw)
         ahead, right, up = self.camera_at
         self.eyes["camera"].get_owner().set_actor_location_and_rotation(
             *place(x + ahead * math.cos(turn) - right * math.sin(turn), y + ahead * math.sin(turn) + right * math.cos(turn), up, yaw), False, True)
         passed = order["time_s"] - self.time_s if self.time_s is not None else -1
-        if 0 <= passed < 2:  # the second camera swings round a little later than the car
+        if 0 <= passed < 2 and not jump:  # the second camera swings round a little later than the car
             self.yaw += ((yaw - self.yaw + 180) % 360 - 180) * (1 - math.exp(-passed / 0.5))
         else:
             self.yaw = yaw
@@ -194,7 +232,7 @@ class Scene:
 
 class Follow:
     def __init__(self):
-        self.talk, self.scene, self.waiting, self.serial = Talk(), None, None, 0
+        self.talk, self.scene, self.waiting, self.serial, self.renewed, self.rest = Talk(), None, None, 0, 0, 0
         self.count, self.times, self.since = 0, {"place": 0.0, "draw": 0.0, "write": 0.0, "whole": 0.0}, time.perf_counter()
 
     def tick(self, _):
@@ -211,6 +249,14 @@ class Follow:
             self.end()
 
     def next(self):
+        if self.rest:  # the garbage collection must not meet a picture that is still being written
+            self.rest -= 1
+            return
+        if self.scene and self.serial - self.renewed >= RENEW:
+            self.renewed, self.rest = self.serial, 2
+            names = list(self.scene.eyes)
+            self.scene.renew(names[self.serial // RENEW % len(names)])
+            return
         order = None
         while not self.talk.orders.empty():
             kind, content, number = self.talk.orders.get_nowait()
@@ -232,7 +278,7 @@ class Follow:
         self.scene.show(order)
         placed = time.perf_counter()
         self.serial += 1
-        self.waiting = {"began": began, "to": to, "serial": self.serial, "time_s": order["time_s"], "left": set(self.scene.eyes), "files": {}}
+        self.waiting = {"began": began, "to": to, "serial": self.serial, "time_s": order["time_s"], "left": set(self.scene.eyes), "files": {}, "keep": []}
         for eye in self.scene.eyes.values():
             eye.capture_scene()
         if SPLIT:  # waits until the graphics chip is done, so that "draw" and "write" are apart
@@ -247,7 +293,9 @@ class Follow:
             how.set_editor_property("compression_quality", QUALITY)
             how.set_editor_property("overwrite_file", True)
             how.set_editor_property("async_", True)
-            how.on_complete.bind_callable(self.hear(name, self.serial))
+            heard = how.on_complete
+            heard.bind_callable(self.hear(name, self.serial))
+            self.waiting["keep"] += [how, heard]  # or Unreal may clear them away before they are called
             unreal.ImageWriteBlueprintLibrary.export_to_disk(eye.texture_target, file, how)
         self.waiting["asked"] = time.perf_counter()
         self.times["place"] += placed - began
