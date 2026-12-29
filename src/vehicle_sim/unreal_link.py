@@ -21,6 +21,7 @@ import json
 import math
 import socket
 import threading
+import time
 from dataclasses import dataclass
 
 from PIL import Image
@@ -30,7 +31,7 @@ from vehicle_sim.webots_sensors import JPEG_QUALITY, Pose
 
 PICTURES = ("camera", "chase")
 MOST_BYTES = 50_000_000  # of one picture
-SILENCE_S = 10.0  # after this without an answer, Unreal has hung
+SILENCE_S = 30.0  # a question without an answer for this long: Unreal has hung
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +59,7 @@ class UnrealLink:
         self._lock = threading.Lock()
         self._client: socket.socket | None = None
         self._busy, self._closed = False, False
+        self._asked = 0.0
         self._latest: Pictures | None = None
         self._server = socket.create_server(("127.0.0.1", port))
         self.port = self._server.getsockname()[1]
@@ -75,9 +77,11 @@ class UnrealLink:
                 return False
             if self._busy:
                 self.skipped += 1
+                if time.monotonic() - self._asked > SILENCE_S:
+                    self._hang_up(self._client)
                 return False
             order = {"time_s": time_s, "cars": [spot(pose) for pose in poses], "lamps": lamps}
-            self._busy = True
+            self._busy, self._asked = True, time.monotonic()
             with contextlib.suppress(OSError):  # the other thread notices too, and tidies up
                 self._client.sendall(_line(order))
             return True
@@ -93,10 +97,14 @@ class UnrealLink:
         with self._lock:
             for each in (self._client, self._server):
                 if each:
-                    with contextlib.suppress(OSError):
-                        each.shutdown(socket.SHUT_RDWR)
+                    self._hang_up(each)
         self._server.close()
         self._thread.join(5.0)
+
+    @staticmethod
+    def _hang_up(connection: socket.socket) -> None:
+        with contextlib.suppress(OSError):  # whoever waits for it wakes up
+            connection.shutdown(socket.SHUT_RDWR)
 
     def _serve(self) -> None:
         while not self._closed:
@@ -106,7 +114,6 @@ class UnrealLink:
                 return
             with client, client.makefile("rb") as answers:
                 try:
-                    client.settimeout(SILENCE_S)
                     client.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
                     client.sendall(_line(self._welcome))
                     with self._lock:

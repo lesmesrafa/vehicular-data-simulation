@@ -8,7 +8,7 @@ import time
 import pytest
 from PIL import Image
 
-from vehicle_sim import live, place, sumo
+from vehicle_sim import live, place, sumo, unreal_link
 from vehicle_sim.unreal_link import UnrealLink
 from vehicle_sim.webots_sensors import Pose
 
@@ -75,6 +75,17 @@ def test_unreal_may_go_and_come_back(link, last_words):
     client, lines, _ = connect(link)
     assert link.ask(1.0, [Pose(0, 0, 0)], [])
     assert json.loads(lines.readline())["time_s"] == 1.0
+
+
+def test_only_an_open_question_may_take_too_long(link, monkeypatch):
+    monkeypatch.setattr(unreal_link, "SILENCE_S", 0.2)
+    held = connect(link)
+    time.sleep(0.5)
+    assert link.connected and link.ask(1.0, [Pose(0, 0, 0)], [])
+    time.sleep(0.3)
+    link.ask(1.1, [Pose(0, 0, 0)], [])
+    until(lambda: not link.connected)
+    held[0].close()
 
 
 def test_a_live_run_shows_the_pictures(tmp_path):
