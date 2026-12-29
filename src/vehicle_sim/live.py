@@ -11,6 +11,7 @@ from vehicle_sim.dashboard import Health
 from vehicle_sim.foxglove_view import FoxgloveView, car_pose
 from vehicle_sim.stream import StreamServer
 from vehicle_sim.unreal_link import UnrealLink
+from vehicle_sim.vss_car import VssFleet
 from vehicle_sim.webots_sensors import WebotsSensors
 
 
@@ -60,6 +61,7 @@ async def run(
     everyone = [sumo.vehicle_name(n) for n in range(1, scenario.vehicles + 1)]
     first = everyone[0]
     stream = StreamServer(frozenset(everyone))
+    vss = VssFleet(everyone, scenario.seed, scenario.origin)
     view = sensors = unreal = None
     busy = late_ms = 0.0
     points = 0
@@ -76,7 +78,7 @@ async def run(
                 view = FoxgloveView(options.host, options.foxglove_port, options.recording)
             if view and scenario.place:
                 scene = place.load(scenario.place)
-                view.open_place(scene, scenario.origin, everyone, traffic.trips)
+                view.open_place(scene, scenario.origin, everyone, traffic.trips, vss)
                 if looks:
                     view.open_sensors(*options.picture)
                 if options.unreal_port is not None:
@@ -86,6 +88,7 @@ async def run(
                     await asyncio.to_thread(sensors.wait)
             if ready:
                 ready.set()
+            vss.trips = traffic.trips
             started, stream.start_us = time.monotonic(), time.time_ns() // 1000
             if view:
                 view.start_us = stream.start_us
@@ -96,6 +99,13 @@ async def run(
                 except StopIteration:
                     break
                 stream.send(batches)
+                if batches[first].gps:  # ten times a second
+                    wanted = stream.wants_vss | ({view.selected} if view else set())
+                    now_s = batches[first].signals[-1].time_s
+                    for name in vss.advance(batches, stream.start_us, wanted):
+                        stream.send_vss(name, now_s, vss.cars[name], vss.cars[name].take())
+                        if view:
+                            view.show_vss(name, now_s, vss.cars[name])
                 if view:
                     view.show(batches)
                     if scenario.place:

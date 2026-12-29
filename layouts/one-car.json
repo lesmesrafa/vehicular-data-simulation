@@ -176,7 +176,28 @@
    "topicPath": "/selected/imu",
    "foxglovePanelTitle": "IMU of the selected car"
   },
-  "Gauge!p11": {
+  "Parameters!p11": {
+   "foxglovePanelTitle": "Choose a car, an actuator and its value"
+  },
+  "RosOut!p12": {
+   "topicToRender": "/events",
+   "minLogLevel": 1,
+   "searchTerms": [],
+   "foxglovePanelTitle": "What happened"
+  },
+  "Table!p13": {
+   "topicPath": "/selected/vss_table.signals[:]{kind==\"actuator\"}",
+   "foxglovePanelTitle": "Actuators: these can be set"
+  },
+  "Table!p14": {
+   "topicPath": "/selected/vss_table.signals[:]",
+   "foxglovePanelTitle": "Every VSS signal"
+  },
+  "RawMessages!p15": {
+   "topicPath": "/selected/vss.Vehicle",
+   "foxglovePanelTitle": "The same as a tree"
+  },
+  "Gauge!p16": {
    "path": "/selected/signals.speed_kmh",
    "minValue": 0,
    "maxValue": 60,
@@ -185,7 +206,7 @@
    "reverse": true,
    "foxglovePanelTitle": "Speed, km/h"
   },
-  "Gauge!p12": {
+  "Gauge!p17": {
    "path": "/selected/signals.accelerator_percent",
    "minValue": 0,
    "maxValue": 100,
@@ -194,7 +215,7 @@
    "reverse": true,
    "foxglovePanelTitle": "Accelerator, %"
   },
-  "Gauge!p13": {
+  "Gauge!p18": {
    "path": "/selected/signals.brake_kpa",
    "minValue": 0,
    "maxValue": 4000,
@@ -203,7 +224,7 @@
    "reverse": true,
    "foxglovePanelTitle": "Brake, kPa"
   },
-  "Indicator!p14": {
+  "Indicator!p19": {
    "path": "/selected/state.light_ahead",
    "style": "bulb",
    "fallbackColor": "#505860",
@@ -230,7 +251,7 @@
    ],
    "foxglovePanelTitle": "Light ahead"
   },
-  "Indicator!p15": {
+  "Indicator!p20": {
    "path": "/selected/state.indicator",
    "style": "bulb",
    "fallbackColor": "#505860",
@@ -251,7 +272,7 @@
    ],
    "foxglovePanelTitle": "Indicator"
   },
-  "Indicator!p16": {
+  "Indicator!p21": {
    "path": "/selected/state.motion",
    "style": "bulb",
    "fallbackColor": "#505860",
@@ -278,7 +299,7 @@
    ],
    "foxglovePanelTitle": "Motion"
   },
-  "StateTransitions!p17": {
+  "StateTransitions!p22": {
    "isSynced": true,
    "paths": [
     {
@@ -308,7 +329,7 @@
    ],
    "foxglovePanelTitle": "On the way"
   },
-  "Plot!p18": {
+  "Plot!p23": {
    "xAxisVal": "timestamp",
    "showLegend": true,
    "isSynced": true,
@@ -329,7 +350,7 @@
    ],
    "foxglovePanelTitle": "Speed and pedals"
   },
-  "Plot!p19": {
+  "Plot!p24": {
    "xAxisVal": "timestamp",
    "showLegend": true,
    "isSynced": true,
@@ -356,7 +377,7 @@
    ],
    "foxglovePanelTitle": "IMU"
   },
-  "DiagnosticSummary!p20": {
+  "DiagnosticSummary!p25": {
    "minLevel": 0,
    "pinnedIds": [],
    "hardwareIdFilter": "",
@@ -365,20 +386,20 @@
    "secondsUntilStale": 5,
    "foxglovePanelTitle": "Diagnostics – summary"
   },
-  "DiagnosticStatusPanel!p21": {
+  "DiagnosticStatusPanel!p26": {
    "topicToRender": "/diagnostics",
    "selectedHardwareId": "selected",
    "selectedName": "Camera",
    "secondsUntilStale": 5,
    "foxglovePanelTitle": "Diagnostics – camera"
   },
-  "RosOut!p22": {
+  "RosOut!p27": {
    "topicToRender": "/events",
    "minLogLevel": 1,
    "searchTerms": [],
    "foxglovePanelTitle": "Events"
   },
-  "Audio!p23": {
+  "Audio!p28": {
    "topic": "/selected/audio",
    "volume": 0.5,
    "muted": false,
@@ -386,14 +407,14 @@
    "slidingViewWidth": 10,
    "foxglovePanelTitle": "Audio"
   },
-  "SourceInfo!p24": {
+  "SourceInfo!p29": {
    "foxglovePanelTitle": "Data source info"
   },
-  "RawMessages!p25": {
+  "RawMessages!p30": {
    "topicPath": "/selected/state",
    "foxglovePanelTitle": "State of the car"
   },
-  "Tab!p26": {
+  "Tab!p31": {
    "activeTabIdx": 0,
    "tabs": [
     {
@@ -445,6 +466,30 @@
      }
     },
     {
+     "title": "VSS",
+     "layout": {
+      "direction": "row",
+      "first": {
+       "direction": "column",
+       "first": "Parameters!p11",
+       "second": {
+        "direction": "column",
+        "first": "RosOut!p12",
+        "second": "RawMessages!p15",
+        "splitPercentage": 30
+       },
+       "splitPercentage": 30
+      },
+      "second": {
+       "direction": "column",
+       "first": "Table!p14",
+       "second": "Table!p13",
+       "splitPercentage": 50
+      },
+      "splitPercentage": 38
+     }
+    },
+    {
      "title": "Dashboard",
      "layout": {
       "direction": "column",
@@ -454,20 +499,20 @@
         "direction": "row",
         "first": {
          "direction": "row",
-         "first": "Gauge!p11",
-         "second": "Gauge!p12",
+         "first": "Gauge!p16",
+         "second": "Gauge!p17",
          "splitPercentage": 50
         },
-        "second": "Gauge!p13",
+        "second": "Gauge!p18",
         "splitPercentage": 66
        },
        "second": {
         "direction": "row",
-        "first": "Indicator!p14",
+        "first": "Indicator!p19",
         "second": {
          "direction": "row",
-         "first": "Indicator!p15",
-         "second": "Indicator!p16",
+         "first": "Indicator!p20",
+         "second": "Indicator!p21",
          "splitPercentage": 50
         },
         "splitPercentage": 34
@@ -478,11 +523,11 @@
        "direction": "row",
        "first": {
         "direction": "column",
-        "first": "Plot!p18",
-        "second": "Plot!p19",
+        "first": "Plot!p23",
+        "second": "Plot!p24",
         "splitPercentage": 50
        },
-       "second": "StateTransitions!p17",
+       "second": "StateTransitions!p22",
        "splitPercentage": 55
       },
       "splitPercentage": 36
@@ -494,22 +539,22 @@
       "direction": "row",
       "first": {
        "direction": "column",
-       "first": "DiagnosticSummary!p20",
+       "first": "DiagnosticSummary!p25",
        "second": {
         "direction": "column",
-        "first": "DiagnosticStatusPanel!p21",
-        "second": "Audio!p23",
+        "first": "DiagnosticStatusPanel!p26",
+        "second": "Audio!p28",
         "splitPercentage": 60
        },
        "splitPercentage": 36
       },
       "second": {
        "direction": "column",
-       "first": "RosOut!p22",
+       "first": "RosOut!p27",
        "second": {
         "direction": "row",
-        "first": "RawMessages!p25",
-        "second": "SourceInfo!p24",
+        "first": "RawMessages!p30",
+        "second": "SourceInfo!p29",
         "splitPercentage": 40
        },
        "splitPercentage": 45
@@ -525,5 +570,5 @@
  "playbackConfig": {
   "speed": 1
  },
- "layout": "Tab!p26"
+ "layout": "Tab!p31"
 }

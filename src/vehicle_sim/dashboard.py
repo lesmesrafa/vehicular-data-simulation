@@ -217,11 +217,14 @@ class Dashboard:
         if state["indicator"] not in ("off", last.get("indicator")):
             said.append(f"Indicating {state['indicator']}")
         for message in said:
-            self._events.log(
-                Log(timestamp=_stamp(nanos), level=LogLevel.Info, message=message, name=self._name),
-                log_time=nanos,
-            )
+            self.tell(nanos, message)
         self._last = state
+
+    def tell(self, nanos: int, message: str) -> None:
+        self._events.log(
+            Log(timestamp=_stamp(nanos), level=LogLevel.Info, message=message, name=self._name),
+            log_time=nanos,
+        )
 
     # The boxes
 

@@ -103,6 +103,19 @@ def cars(unreal: bool) -> dict:
     return row(column(choose, table, 22), row(pictures, column(signals, imu), 68), 30)
 
 
+def vss() -> dict:
+    """All that VSS knows of the selected car, and a place to set its actuators."""
+    every = f"/{CAR}/vss_table.signals[:]"
+    orders = panel("Parameters", "Choose a car, an actuator and its value")
+    events = panel("RosOut", "What happened", topicToRender="/events", minLogLevel=1,
+                   searchTerms=[])  # fmt: skip
+    actuators = panel("Table", "Actuators: these can be set",
+                      topicPath=every + '{kind=="actuator"}')  # fmt: skip
+    table = panel("Table", "Every VSS signal", topicPath=every)
+    tree = panel("RawMessages", "The same as a tree", topicPath=f"/{CAR}/vss.Vehicle")
+    return row(column(orders, column(events, tree, 30), 30), column(table, actuators), 38)
+
+
 def dashboard() -> dict:
     gauges = row(
         row(gauge("Speed, km/h", "speed_kmh", 0, 60, True),
@@ -156,6 +169,7 @@ def write(name: str, unreal: bool) -> None:
     tabs = [
         ("Drive", drive(unreal)),
         ("Cars", cars(unreal)),
+        ("VSS", vss()),
         ("Dashboard", dashboard()),
         ("Diagnostics", diagnostics()),
     ]

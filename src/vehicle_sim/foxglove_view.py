@@ -4,6 +4,7 @@ Topics:
   /fleet/gps             the GPS fix of every vehicle, for the Map panel, 10 Hz
   /<vehicle>/signals     speed, pedals, steering wheel, yaw rate and turn signals, 10 Hz
   /<vehicle>/imu         accelerometer and gyroscope, 10 Hz
+  /<vehicle>/vss         every VSS signal, as a tree, 1 Hz
 On a real place also:
   /tf                    where every vehicle is, for the 3D panel, 20 Hz
   /scene                 streets and buildings
@@ -12,17 +13,23 @@ On a real place also:
   /scene/trip            the way of the selected vehicle to its destination
   /fleet/cars            a table of all the vehicles, 2 Hz
   /selected/signals, /selected/imu and those of dashboard.py
+  /selected/vss          every VSS signal, as a tree, 10 Hz
+  /selected/vss_table    the same as a table, 1 Hz
 With Webots or Unreal also, 10 Hz:
   /selected/camera, /selected/chase, /selected/calibration, /selected/lidar
 
 One vehicle at a time is selected: the parameter ``selected_car`` says which, and anyone who is
-connected can change it, for example in the Parameters panel.
+connected can change it, for example in the Parameters panel. ``vss_actuator`` and ``vss_value`` set
+an actuator of that vehicle: write its path in the first and then its value in the second. The
+value "auto" gives it back to the car. What happened is told in /events.
 """
 
 import colorsys
+import json
 import math
 import struct
 import threading
+from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
 
@@ -68,6 +75,8 @@ from vehicle_sim.geo import LocalOrigin
 from vehicle_sim.model3d import read_glb, write_glb
 from vehicle_sim.place import LAMP_AHEAD_M, LAMP_HEIGHTS, Place, parts
 from vehicle_sim.sumo import Trip, vehicle_name
+from vehicle_sim.vss_car import VssCar, VssFleet
+from vehicle_sim.vss_catalogue import find
 from vehicle_sim.webots_sensors import Frame, pose_of
 from vehicle_sim.webots_sensors import Pose as CarPose
 
@@ -100,7 +109,7 @@ def _model(content: bytes) -> ModelPrimitive:
     )
 
 
-SELECTED_CAR = "selected_car"  # the parameter
+SELECTED_CAR, ACTUATOR, VALUE = "selected_car", "vss_actuator", "vss_value"  # the parameters
 
 
 class _Listener(foxglove.websocket.ServerListener):
@@ -112,9 +121,18 @@ class _Listener(foxglove.websocket.ServerListener):
         self._topics: set[str] = set()
         self.names: list[str] = []
         self.selected = ""
+        self.vss: VssFleet | None = None
+        self.actuator = "Vehicle.Body.Lights.Hazard.IsSignaling"
+        self._said: list[str] = []
 
     def parameters(self) -> list[Parameter]:
-        return [Parameter(SELECTED_CAR, value=self.selected)] if self.names else []
+        found = [Parameter(SELECTED_CAR, value=self.selected)] if self.names else []
+        if self.names and self.vss:
+            value = self.vss.cars[self.selected].get(self.actuator)
+            text = "not available" if value is None else value if isinstance(value, str) else \
+                json.dumps(value)  # fmt: skip
+            found += [Parameter(ACTUATOR, value=self.actuator), Parameter(VALUE, value=text)]
+        return found
 
     def on_get_parameters(self, client, param_names, request_id=None) -> list[Parameter]:
         return self.parameters()
@@ -123,7 +141,41 @@ class _Listener(foxglove.websocket.ServerListener):
         for parameter in parameters:
             if parameter.name == SELECTED_CAR:
                 self.select(parameter.get_value())
+            elif parameter.name == ACTUATOR and self.vss:
+                self._choose(parameter.get_value())
+        for parameter in parameters:  # after the actuator, if both come at once
+            if parameter.name == VALUE and self.vss:
+                self._order(parameter.get_value())
         return self.parameters()
+
+    def _choose(self, name: object) -> None:
+        if path := find(name):
+            self.actuator = path
+        else:
+            self._say(f"VSS has no signal called {name}")
+
+    def _order(self, value: object) -> None:
+        car = self.vss.cars[self.selected]
+        try:
+            car.order(self.actuator, value)
+        except ValueError as problem:
+            self._say(f"Not set: {problem}")
+        else:
+            now = "given back to the car" if self.actuator not in car.orders else \
+                f"set to {car.get(self.actuator)}"  # fmt: skip
+            self._say(f"{self.actuator} {now}")
+
+    def _say(self, message: str) -> None:
+        with self._lock:
+            self._said.append(message)
+
+    def said(self) -> list[str]:
+        with self._lock:
+            said, self._said = self._said, []
+        return said
+
+    def select_from(self, names: list[str], vss: VssFleet | None) -> None:
+        self.selected, self.vss, self.names = names[0], vss, names
 
     def select(self, wanted: object) -> None:
         """``car-7`` or just 7. Anything else changes nothing."""
@@ -211,11 +263,31 @@ class FoxgloveView:
         if fixes:
             self._map.log(LocationFixes(fixes=fixes), log_time=latest)
 
+    def show_vss(self, name: str, time_s: float, car: VssCar) -> None:
+        """All that is known about a vehicle. Only written out if someone is looking."""
+        nanos = self._nanos(time_s)
+        second = round(time_s * 10) % 10 == 0
+        if name == self.selected:
+            self._log_if_seen("/selected/vss", lambda: car.tree, nanos)
+            if second:
+                self._log_if_seen("/selected/vss_table", lambda: {"signals": car.table()}, nanos)
+        if name != self.selected or second:
+            self._log_if_seen(f"/{name}/vss", lambda: car.tree, nanos)
+
+    def _log_if_seen(self, topic: str, message: Callable[[], dict], nanos: int) -> None:
+        if topic not in self._channels:
+            self._channels[topic] = foxglove.Channel(
+                topic, message_encoding="json", context=self._context
+            )
+        if self._channels[topic].has_sinks():
+            self._channels[topic].log(message(), log_time=nanos)
+
     # The place in three dimensions
 
     def open_place(
-        self, place: Place, origin: LocalOrigin, names: list[str], trips: dict[str, list[Trip]]
-    ) -> None:
+        self, place: Place, origin: LocalOrigin, names: list[str], trips: dict[str, list[Trip]],
+        vss: VssFleet | None = None,
+    ) -> None:  # fmt: skip
         self._place, self._origin, self._names, self._trips = place, origin, names, trips
         self._transforms = FrameTransformsChannel("/tf", context=self._context)
         self._scenes = {
@@ -227,9 +299,9 @@ class FoxgloveView:
         self._lamps: list[str | None] = []
         self._shown = ("", -1)  # the vehicle and the trip in /scene/trip
         self._steps = 0
+        self._told: list = []
         self._dashboard = Dashboard(self._context, place)
-        self._listener.names = names
-        self._listener.select(names[0])
+        self._listener.select_from(names, vss)
         self.server.publish_parameter_values(self._listener.parameters())  # to early clients
 
     def show_place(self, batches: dict[str, Batch], lights: dict[str, str], health: Health) -> None:
@@ -269,6 +341,13 @@ class FoxgloveView:
             )
         self._due.clear()
         self._dashboard.show(nanos, batches[chosen].signals, cars, lamps, trip, health)
+        for message in self._listener.said():
+            self._dashboard.tell(nanos, message)
+        if (parameters := self._listener.parameters()) and self._steps % 20 == 0:
+            values = [parameter.get_value() for parameter in parameters]
+            if values != self._told:  # the car itself may have moved the actuator
+                self._told = values
+                self.server.publish_parameter_values(parameters)
         if self._steps % 10 == 0:
             self._log("/fleet/cars", {"cars": self._table(cars, batches)}, nanos)
         self._steps += 1

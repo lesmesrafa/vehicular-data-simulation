@@ -9,21 +9,30 @@ of that vehicle:
 number of lines sent before it, so that a client can tell whether it got them all. An unknown
 name gets ``{"error":...}`` and is hung up on.
 
+``car-7 vss`` instead of ``car-7`` gives every VSS signal of the vehicle, one per line: first all
+of them, and then up to ten times a second those that have changed:
+
+    {"sensor":"vss","time_us":1798483200100000,"path":"Vehicle.Speed","value":42.17}
+
 A client that does not read fast enough is disconnected: it must not hold up the others, and
 leaving out lines without a word would be worse.
 """
 
 import asyncio
 import contextlib
+import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from vehicle_sim.fleet import Batch
 from vehicle_sim.sensors import GpsFix, ImuSample
 from vehicle_sim.vehicle_model import RATE_HZ, Signals
+from vehicle_sim.vss_car import VssCar
+from vehicle_sim.vss_catalogue import catalogue
 
 MOST_WAITING_BYTES = 4_000_000  # about half a minute of one vehicle
 HELLO_TIMEOUT_S = 10.0
+VSS = " vss"
 
 # Sensor, rate and values, as text ready for the line.
 LINES: tuple[tuple[str, int, Callable[[Signals], str]], ...] = (
@@ -76,6 +85,7 @@ def encode(batch: Batch, start_us: int) -> tuple[bytes, int]:
 class _Client:
     writer: asyncio.StreamWriter
     lines: int = 0
+    fresh: bool = True  # has not got anything yet
 
 
 @dataclass(slots=True)
@@ -86,7 +96,7 @@ class StreamServer:
     start_us: int = 0
     lines_sent: int = 0
     clients_dropped: int = 0
-    _clients: dict[str, list[_Client]] = field(default_factory=dict)
+    _clients: dict[str, list[_Client]] = field(default_factory=dict)  # by what they sent
     _server: asyncio.Server | None = None
 
     @property
@@ -107,8 +117,8 @@ class StreamServer:
         except (TimeoutError, ValueError, ConnectionError):
             writer.close()
             return
-        name = hello.decode("utf-8", "replace").strip()
-        if name not in self.names:
+        name = " ".join(hello.decode("utf-8", "replace").split())
+        if name.removesuffix(VSS) not in self.names:
             writer.write(b'{"error":"there is no vehicle with that name"}\n')
             writer.close()
             return
@@ -116,19 +126,37 @@ class StreamServer:
 
     def send(self, batches: dict[str, Batch]) -> None:
         for name, clients in self._clients.items():
-            if not clients or not batches[name].signals:
-                continue
-            data, lines = encode(batches[name], self.start_us)
-            for client in list(clients):
-                waiting = client.writer.transport.get_write_buffer_size()
-                if client.writer.is_closing() or waiting > MOST_WAITING_BYTES:
-                    self.clients_dropped += waiting > MOST_WAITING_BYTES
-                    client.writer.transport.abort()
-                    clients.remove(client)
-                    continue
-                client.writer.write(data)
-                client.lines += lines
-                self.lines_sent += lines
+            if clients and not name.endswith(VSS) and batches[name].signals:
+                data, lines = encode(batches[name], self.start_us)
+                for client in list(clients):
+                    self._give(name, client, data, lines)
+
+    @property
+    def wants_vss(self) -> set[str]:
+        """The vehicles whose VSS signals someone listens to."""
+        return {name.removesuffix(VSS) for name, clients in self._clients.items()
+                if clients and name.endswith(VSS)}  # fmt: skip
+
+    def send_vss(self, name: str, time_s: float, car: VssCar, changed: dict[str, object]) -> None:
+        time_us = self.start_us + round(time_s * 1_000_000)
+        for client in list(self._clients.get(name + VSS, ())):
+            values = {path: car.get(path) for path in catalogue()} if client.fresh else changed
+            client.fresh = False
+            head = f'{{"sensor":"vss","time_us":{time_us},"path":'
+            data = "".join(f'{head}"{path}","value":{json.dumps(value)}}}\n'
+                           for path, value in values.items())  # fmt: skip
+            self._give(name + VSS, client, data.encode(), len(values))
+
+    def _give(self, name: str, client: _Client, data: bytes, lines: int) -> None:
+        waiting = client.writer.transport.get_write_buffer_size()
+        if client.writer.is_closing() or waiting > MOST_WAITING_BYTES:
+            self.clients_dropped += waiting > MOST_WAITING_BYTES
+            client.writer.transport.abort()
+            self._clients[name].remove(client)
+            return
+        client.writer.write(data)
+        client.lines += lines
+        self.lines_sent += lines
 
     async def stop(self) -> None:
         """Say goodbye to every client and close the port."""
