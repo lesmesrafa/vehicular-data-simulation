@@ -99,7 +99,8 @@ def main() -> None:
                 each["x"], each["y"] = round(to.x * 100, 1), round(-to.y * 100, 1)
                 moved.setdefault(kind, []).append(round(to.distance(here), 1))
     (folder / "spots.json").write_text(json.dumps(spots) + "\n")
-    parked = [{"x": round(p["x"] * 100, 1), "y": round(-p["y"] * 100, 1), "yaw": -p["yaw"]} for p in street["parked"]]
+    parked = [{"x": round(p["x"] * 100, 1), "y": round(-p["y"] * 100, 1), "yaw": -p["yaw"]} for n, p in enumerate(street["parked"])
+              if n not in street.get("too_near", [])]  # mirrors would touch a passing car
     (folder / "parked.json").write_text(json.dumps(parked) + "\n")
     print(f"new road {fresh.area:.0f} m2, {len(street['white'])} white pieces, {len(parked)} parked cars;",
           "moved " + ", ".join(f"{len(v)} {k} by up to {max(v)} m" for k, v in moved.items()))

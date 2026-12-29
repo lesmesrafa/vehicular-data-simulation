@@ -116,6 +116,7 @@ def main():
         parked=[dict(x=round(float(xy(s, t)[0]), 2), y=round(float(xy(s, t)[1]), 2), yaw=round(turn + (0 if w > 0 else 180), 2), street="Ludwigstraße") for s, t, w in cars])
     out["streets"] = [P(KERBS["west"] + KERBS["east"][::-1])]; del out["kerbs"]
     schelling(out)
+    out["too_near"] = [0, 30, 31, 32, 33]  # parked cars less than 0.2 m beside a car in its lane, see clash.py
     json.dump(out, open("street.json", "w"), ensure_ascii=False, separators=(",", ":")); print(len(out["white"]), "white pieces,", len(out["parked"]), "parked cars")
     from PIL import Image, ImageDraw
     im = Image.fromarray(np.load('lifted.npy')).resize((9952, 1040), Image.BICUBIC); d = ImageDraw.Draw(im); px = lambda p: (p[0] * 20, (26 - p[1]) * 20)
