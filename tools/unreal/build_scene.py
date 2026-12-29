@@ -1,6 +1,8 @@
 """Imports Munich and the car, lights them and saves /Game/Maps/Munich. Runs inside the Unreal editor."""
+
 import json
 import os
+
 import unreal
 
 SOURCE = os.path.expanduser("~/webots-bench/unreal-src/out/unreal/")
@@ -11,10 +13,20 @@ library = unreal.EditorAssetLibrary
 
 def bring(name):
     task = unreal.AssetImportTask()
-    for key, value in dict(filename=SOURCE + name + ".glb", destination_path="/Game/" + name, automated=True, replace_existing=True, save=True).items():
+    for key, value in dict(
+        filename=SOURCE + name + ".glb",
+        destination_path="/Game/" + name,
+        automated=True,
+        replace_existing=True,
+        save=True,
+    ).items():
         task.set_editor_property(key, value)
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
-    meshes = [a for a in map(library.load_asset, library.list_assets("/Game/" + name)) if isinstance(a, unreal.StaticMesh)]
+    meshes = [
+        a
+        for a in map(library.load_asset, library.list_assets("/Game/" + name))
+        if isinstance(a, unreal.StaticMesh)
+    ]
     for mesh in meshes:
         box = mesh.get_bounding_box()
         unreal.log(f"MUNICH {name}: {mesh.get_path_name()} from {box.min} to {box.max}")
@@ -22,7 +34,9 @@ def bring(name):
 
 
 def put(kind, x=0, y=0, z=0, yaw=0, pitch=0, label=None):
-    actor = actors.spawn_actor_from_class(kind, unreal.Vector(x, y, z), unreal.Rotator(roll=0, pitch=pitch, yaw=yaw))
+    actor = actors.spawn_actor_from_class(
+        kind, unreal.Vector(x, y, z), unreal.Rotator(roll=0, pitch=pitch, yaw=yaw)
+    )
     if label:
         actor.set_actor_label(label)
     return actor
@@ -58,6 +72,14 @@ trunk, crown = (unreal.load_asset(f"/Engine/BasicShapes/{n}.{n}") for n in ("Cyl
 for number, tree in enumerate(json.load(open(SOURCE + "spots.json"))["trees"]):
     x, y, height = tree["x"], tree["y"], tree["height"]
     stand(trunk, x, y, height * 0.2, 0, f"Trunk {number}", (0.3, 0.3, height * 0.4 / 100))
-    stand(crown, x, y, height * 0.68, 0, f"Crown {number}", (height * 0.0055, height * 0.0055, height * 0.0065))
+    stand(
+        crown,
+        x,
+        y,
+        height * 0.68,
+        0,
+        f"Crown {number}",
+        (height * 0.0055, height * 0.0055, height * 0.0065),
+    )
 levels.save_current_level()
 unreal.log("MUNICH scene saved")

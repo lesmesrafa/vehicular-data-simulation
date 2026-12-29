@@ -36,14 +36,28 @@ def main() -> None:
     parts = {p.material.name: p for p in read_glb(folder / "city.glb")}
     beds = shapely.unary_union([Polygon(ring).buffer(0) for ring in street["streets"]])
     road = corners(parts["roads"])
-    near = shapely.unary_union([Polygon(t[:, :2]).buffer(0.002) for t in road if beds.distance(Polygon(t[:, :2])) < 5])
-    wall = [Polygon(t[:, :2]) for name in ("tiles", "dark roofs", "flat roofs") for t in corners(parts[name])]
-    wall = shapely.unary_union([w for w in wall if w.is_valid and w.intersects(beds)] or [Polygon()])
-    print(f"streets {beds.area:.0f} m2, of which already road {beds.intersection(near).area:.0f}, under roofs {beds.intersection(wall).area:.0f}")
+    near = shapely.unary_union(
+        [Polygon(t[:, :2]).buffer(0.002) for t in road if beds.distance(Polygon(t[:, :2])) < 5]
+    )
+    wall = [
+        Polygon(t[:, :2])
+        for name in ("tiles", "dark roofs", "flat roofs")
+        for t in corners(parts[name])
+    ]
+    wall = shapely.unary_union(
+        [w for w in wall if w.is_valid and w.intersects(beds)] or [Polygon()]
+    )
+    print(
+        f"streets {beds.area:.0f} m2, of which already road {beds.intersection(near).area:.0f}, under roofs {beds.intersection(wall).area:.0f}"
+    )
     beds = beds.difference(wall.buffer(0.3))
     fresh = shapely.unary_union([p for p in shapely.get_parts(beds.difference(near)) if p.area > 5])
-    fresh = fresh.buffer(0.01, join_style="mitre").intersection(beds)  # a little under the old road: no gap
-    cut = shapely.unary_union([fresh, near.intersection(beds.buffer(0.02))]).buffer(0.01, join_style="mitre")
+    fresh = fresh.buffer(0.01, join_style="mitre").intersection(
+        beds
+    )  # a little under the old road: no gap
+    cut = shapely.unary_union([fresh, near.intersection(beds.buffer(0.02))]).buffer(
+        0.01, join_style="mitre"
+    )
     made = []
     for name, size in GROUND.items():
         part, old = parts[name], corners(parts[name])
@@ -67,22 +81,35 @@ def main() -> None:
         else:
             keep.append(t)
     edge = shapely.line_merge(fresh.boundary.difference(near.buffer(0.03)))
-    for line in [*shapely.get_parts(edge), *(p for rest in lines.values() for p in shapely.get_parts(rest))]:
+    for line in [
+        *shapely.get_parts(edge),
+        *(p for rest in lines.values() for p in shapely.get_parts(rest)),
+    ]:
         along = np.array(line.coords)
         for a, b in zip(along, along[1:], strict=False):
             low, high = [(*p, 0.0) for p in (a, b)], [(*p, KERB_M) for p in (a, b)]
             quad = [low[0], low[1], high[1], low[0], high[1], high[0]]
-            keep += [np.array(quad[:3]), np.array(quad[3:]), np.array(quad[2::-1]), np.array(quad[:2:-1])]
+            keep += [
+                np.array(quad[:3]),
+                np.array(quad[3:]),
+                np.array(quad[2::-1]),
+                np.array(quad[:2:-1]),
+            ]
     points = np.array(keep).reshape(-1, 3)
     made.append(loose(parts["kerbs"].material, points, points[:, :2]))
     # Paint: ours for the traced streets, the old for all the others.
     old = corners(parts["paint"])
     middle = shapely.points(old[:, :, :2].mean(1))
     old = old[~shapely.intersects(middle, beds.buffer(0.3))]
-    white = [level(None, Polygon(ring).buffer(0).intersection(beds), 0.015, 1) for ring in street["white"]]
+    white = [
+        level(None, Polygon(ring).buffer(0).intersection(beds), 0.015, 1)
+        for ring in street["white"]
+    ]
     points = np.vstack([old.reshape(-1, 3), *white])
     made.append(loose(parts["paint"].material, points, points[:, :2]))
-    points = np.vstack([level(None, Polygon(ring).intersection(beds), 0.01, 1) for ring in street["red"]])
+    points = np.vstack(
+        [level(None, Polygon(ring).intersection(beds), 0.01, 1) for ring in street["red"]]
+    )
     made.append(loose(Material("cycle red", (0.45, 0.08, 0.07)), points, points[:, :2]))
     (folder / "ground.glb").write_bytes(write_glb(made))
     names = {p.material.name for p in made}
@@ -99,11 +126,16 @@ def main() -> None:
                 each["x"], each["y"] = round(to.x * 100, 1), round(-to.y * 100, 1)
                 moved.setdefault(kind, []).append(round(to.distance(here), 1))
     (folder / "spots.json").write_text(json.dumps(spots) + "\n")
-    parked = [{"x": round(p["x"] * 100, 1), "y": round(-p["y"] * 100, 1), "yaw": -p["yaw"]} for n, p in enumerate(street["parked"])
-              if n not in street.get("too_near", [])]  # mirrors would touch a passing car
+    parked = [
+        {"x": round(p["x"] * 100, 1), "y": round(-p["y"] * 100, 1), "yaw": -p["yaw"]}
+        for n, p in enumerate(street["parked"])
+        if n not in street.get("too_near", [])
+    ]  # mirrors would touch a passing car
     (folder / "parked.json").write_text(json.dumps(parked) + "\n")
-    print(f"new road {fresh.area:.0f} m2, {len(street['white'])} white pieces, {len(parked)} parked cars;",
-          "moved " + ", ".join(f"{len(v)} {k} by up to {max(v)} m" for k, v in moved.items()))
+    print(
+        f"new road {fresh.area:.0f} m2, {len(street['white'])} white pieces, {len(parked)} parked cars;",
+        "moved " + ", ".join(f"{len(v)} {k} by up to {max(v)} m" for k, v in moved.items()),
+    )
     print({p.material.name: len(p.corners) // 3 for p in made})
 
 

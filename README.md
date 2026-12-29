@@ -26,7 +26,7 @@ In Foxglove, choose *Open connection*, *Foxglove WebSocket* and `ws://localhost:
 It has four tabs:
 
 - **Drive:** the car from behind, the map, the camera, and what the LiDAR sees.
-- **Cars:** a table of all the cars, and the signals and IMU of the selected one.
+- **Cars:** a table of all the cars, and the camera, signals and IMU of the selected one.
 - **Dashboard:** gauges, the light ahead, the indicators, and graphs.
 - **Diagnostics:** how each sensor is doing, the events on the way, the sound of the car and the raw data.
 
@@ -41,7 +41,13 @@ Without `--sensors` it does not need Webots, and there is no camera or LiDAR.
 With `--unreal`, Unreal Engine can connect to port 7830, follow the traffic and send back two pictures: from
 the camera of the car and from behind it. [unreal_link.py](src/vehicle_sim/unreal_link.py) explains how they
 talk. `tools/make_unreal.py` writes the streets, the houses and the car for Unreal, and
-[layouts/unreal.json](layouts/unreal.json) shows the result. The Unreal project itself is not here yet.
+[layouts/unreal.json](layouts/unreal.json) shows the result.
+
+The scripts that build and run the scene are in [tools/unreal](tools/unreal), and those that trace the
+streets from the aerial photo are in [tools/street](tools/street). They were written for one Mac with Unreal
+5.9 and expect its folders under `~/webots-bench`. The Unreal project and the downloaded data are not in this
+repository. `tools/make_lod2.py` uses the official 3D buildings of Bavaria, and the streets are traced from
+its aerial photos: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de, CC BY 4.0, changed.
 
 ### More cars
 

@@ -1,5 +1,7 @@
 """Less exposure, and colours for the stand-in trees. Runs once, inside the Unreal editor."""
+
 import unreal
+
 edit = unreal.MaterialEditingLibrary
 actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
@@ -10,7 +12,9 @@ def plain(name, color):
     path = "/Game/Looks/" + name
     if unreal.EditorAssetLibrary.does_asset_exist(path):
         return unreal.load_asset(path)
-    made = unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, "/Game/Looks", unreal.Material, unreal.MaterialFactoryNew())
+    made = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+        name, "/Game/Looks", unreal.Material, unreal.MaterialFactoryNew()
+    )
     node = edit.create_material_expression(made, unreal.MaterialExpressionConstant3Vector)
     node.set_editor_property("constant", unreal.LinearColor(*color, 1))
     edit.connect_material_property(node, "", unreal.MaterialProperty.MP_BASE_COLOR)

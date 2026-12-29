@@ -36,7 +36,11 @@ def tube(a, b, ra, rb, sides) -> list[np.ndarray]:
     angle = np.arange(sides + 1) * 2 * math.pi / sides
     ring = np.outer(np.cos(angle), x) + np.outer(np.sin(angle), y)
     low, high = a + ring * ra, b + ring * rb
-    return [t for i in range(sides) for t in ((low[i], low[i + 1], high[i + 1]), (low[i], high[i + 1], high[i]))]
+    return [
+        t
+        for i in range(sides)
+        for t in ((low[i], low[i + 1], high[i + 1]), (low[i], high[i + 1], high[i]))
+    ]
 
 
 def tree(shape: dict, seed: int) -> list[Part]:
@@ -46,7 +50,9 @@ def tree(shape: dict, seed: int) -> list[Part]:
 
     def inside(p) -> float:
         """Below 1 within the crown."""
-        return math.sqrt((p[0] ** 2 + p[1] ** 2) / shape["wide"] ** 2 + ((p[2] - middle) / half) ** 2)
+        return math.sqrt(
+            (p[0] ** 2 + p[1] ** 2) / shape["wide"] ** 2 + ((p[2] - middle) / half) ** 2
+        )
 
     def grow(at, way, length, radius, depth) -> None:
         steps = 3 if depth < 3 else 2
@@ -54,7 +60,15 @@ def tree(shape: dict, seed: int) -> list[Part]:
             to = at + way * length / steps
             if inside(to) > 0.97 and depth:
                 to = at + (to - at) * 0.35
-            wood.extend(tube(at, to, radius * (1 - 0.35 * n / steps), radius * (1 - 0.35 * (n + 1) / steps), max(3, 8 - 2 * depth)))
+            wood.extend(
+                tube(
+                    at,
+                    to,
+                    radius * (1 - 0.35 * n / steps),
+                    radius * (1 - 0.35 * (n + 1) / steps),
+                    max(3, 8 - 2 * depth),
+                )
+            )
             at = to
             way = way + pick.normal(size=3) * (0.05 if depth == 0 else 0.16)
             way /= np.linalg.norm(way)
@@ -67,11 +81,25 @@ def tree(shape: dict, seed: int) -> list[Part]:
             branch = way * math.cos(lean) + turned(way, pick) * math.sin(lean)
             branch[2] += 0.12
             back = at - way * length * pick.uniform(0, 0.4) if n else at
-            grow(back, branch / np.linalg.norm(branch), length * pick.uniform(0.6, 0.8) * (0.85 if depth == 0 else 1), radius * 0.55, depth + 1)
+            grow(
+                back,
+                branch / np.linalg.norm(branch),
+                length * pick.uniform(0.6, 0.8) * (0.85 if depth == 0 else 1),
+                radius * 0.55,
+                depth + 1,
+            )
 
-    grow(np.array((0.0, 0.0, 0.0)), np.array((0.0, 0.0, 1.0)), HEIGHT_M * (shape["start"] + 0.12), 0.2, 0)
+    grow(
+        np.array((0.0, 0.0, 0.0)),
+        np.array((0.0, 0.0, 1.0)),
+        HEIGHT_M * (shape["start"] + 0.12),
+        0.2,
+        0,
+    )
     tips = np.array(tips)
-    at = tips[pick.integers(len(tips), size=shape["leaves"])] + pick.normal(scale=0.3, size=(shape["leaves"], 3))
+    at = tips[pick.integers(len(tips), size=shape["leaves"])] + pick.normal(
+        scale=0.3, size=(shape["leaves"], 3)
+    )
     at = at[[inside(p) < 1.05 for p in at]]
     out = at - (0, 0, middle)
     out /= np.linalg.norm(out, axis=1, keepdims=True)
@@ -82,12 +110,17 @@ def tree(shape: dict, seed: int) -> list[Part]:
     across, size = np.cross(face, along), pick.uniform(0.13, 0.24, (len(at), 1))
     # A leaf: four corners like a kite, a little folded along its middle.
     foot, tip = at - along * size, at + along * size
-    left, right = at + across * size * 0.62 + face * size * 0.2, at - across * size * 0.62 + face * size * 0.2
+    left, right = (
+        at + across * size * 0.62 + face * size * 0.2,
+        at - across * size * 0.62 + face * size * 0.2,
+    )
     points = np.stack([foot, tip, left, foot, right, tip], axis=1).reshape(-1, 3)
     # The light falls on the crown as on one round body, so the leaves point outwards.
     soft = np.repeat(out * 0.75 + face * 0.25, 6, axis=0)
     soft /= np.linalg.norm(soft, axis=1, keepdims=True)
-    shade = np.repeat(np.column_stack([pick.random(len(at)), np.clip([inside(p) for p in at], 0, 1)]), 6, axis=0)
+    shade = np.repeat(
+        np.column_stack([pick.random(len(at)), np.clip([inside(p) for p in at], 0, 1)]), 6, axis=0
+    )
     bark = np.array(wood).reshape(-1, 3)
     return [loose(Material("bark", (0.16, 0.12, 0.08)), bark, bark[:, [0, 2]]),
             Part(Material("leaves", (0.12, 0.25, 0.05)), points, soft, shade)]  # fmt: skip
@@ -109,7 +142,9 @@ def car() -> None:
         middle = (points.min(0) + points.max(0)) / 2
         middles.append([round(float(v) * 100, 2) for v in (middle[0], -middle[1], middle[2])])
         (folder / f"wheel{number}.glb").write_bytes(
-            write_glb([Part(wheel.material, points - middle, wheel.normals[mine], wheel.places[mine])])
+            write_glb(
+                [Part(wheel.material, points - middle, wheel.normals[mine], wheel.places[mine])]
+            )
         )
     (folder / "wheels.json").write_text(json.dumps(middles) + "\n")
     print("wheels at", middles)
@@ -136,7 +171,14 @@ def main() -> None:
         made = tree(shape, 11 + number)
         (TARGET / f"trees/tree{number}.glb").write_bytes(write_glb(made))
         every = np.vstack([p.points for p in made])
-        print(f"tree{number}:", {p.material.name: len(p.corners) // 3 for p in made}, "from", every.min(0).round(1), "to", every.max(0).round(1))
+        print(
+            f"tree{number}:",
+            {p.material.name: len(p.corners) // 3 for p in made},
+            "from",
+            every.min(0).round(1),
+            "to",
+            every.max(0).round(1),
+        )
     car()
 
 

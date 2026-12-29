@@ -62,7 +62,9 @@ def read(folder: Path) -> list[dict]:
         for _, node in ET.iterparse(file):
             if node.tag != B + "Building":
                 continue
-            values = {a.get("name"): a.findtext(S + "value") for a in node.iter(S + "stringAttribute")}
+            values = {
+                a.get("name"): a.findtext(S + "value") for a in node.iter(S + "stringAttribute")
+            }
             low = float(values["HoeheGrund"]) if values.get("HoeheGrund") else None
             grounds = shapes(node, "GroundSurface", low or 0.0)
             if low is not None and grounds:
@@ -115,7 +117,9 @@ class Heights:
 
     def add(self, ring: np.ndarray, flat: tuple[float, float, float]) -> None:
         half = self.size * CELL_M / 2
-        self.pen.polygon([((x + half) / CELL_M, (half - y) / CELL_M) for x, y, _ in ring], fill=len(self.planes))
+        self.pen.polygon(
+            [((x + half) / CELL_M, (half - y) / CELL_M) for x, y, _ in ring], fill=len(self.planes)
+        )
         self.planes.append(flat)
 
     def finish(self) -> None:
@@ -208,10 +212,14 @@ class Town:
             for number in range(section):
                 x, y = at(left + step * (bay + 0.5))
                 bay += 1
-                kind = "ground_door" if number == door else "ground_shop" if shops else "ground_window"
+                kind = (
+                    "ground_door" if number == door else "ground_shop" if shops else "ground_window"
+                )
                 # A hair larger than the bay, so that no light shines through the joints.
                 wide = step / BAY_M * 1.002
-                self.piece(kind, tint, x, y, 0.0, yaw, wide, storeys[0] / place.GROUND_FLOOR_M * 1.001)
+                self.piece(
+                    kind, tint, x, y, 0.0, yaw, wide, storeys[0] / place.GROUND_FLOOR_M * 1.001
+                )
                 up = storeys[0]
                 for storey in storeys[1:]:
                     kind = "upper_hood" if hood else "upper_plain"
@@ -241,7 +249,11 @@ class Town:
                         for s in (start + 0.01, end - 0.01)]  # fmt: skip
                 top.append(min((b[3] if b == b and len(b) == 4 else 0.0) for b in seen))
             top = np.nan_to_num(np.array(top))
-            hidden = [box(edges[n] - 0.001, -50, edges[n + 1] + 0.001, cover[n]) for n in range(cells) if cover[n] > 0.5]
+            hidden = [
+                box(edges[n] - 0.001, -50, edges[n + 1] + 0.001, cover[n])
+                for n in range(cells)
+                if cover[n] > 0.5
+            ]
             open_ = shape.difference(shapely.unary_union(hidden)) if hidden else shape
             fronts = []
             plain = any(house["use"].split("_")[-1].startswith(code) for code in PLAIN)
@@ -260,7 +272,9 @@ class Town:
             rest = open_.difference(shapely.unary_union(fronts)) if fronts else open_
             for corners in triangles(rest):
                 flat = line["at"] + line["way"] * corners[:, :1]
-                self.bare.setdefault(color * 3 + 1, []).extend(np.column_stack([flat, corners[:, 1]]))
+                self.bare.setdefault(color * 3 + 1, []).extend(
+                    np.column_stack([flat, corners[:, 1]])
+                )
 
 
 def photo_is_red(folder: Path, houses: list[dict]) -> list[bool]:
@@ -281,7 +295,11 @@ def photo_is_red(folder: Path, houses: list[dict]) -> list[bool]:
                 tiles[key] = np.asarray(Image.open(file).convert("RGB")) if file.exists() else None
             if tiles[key] is not None:
                 row, column = int(((key[1] + 1) * 1000 - n) * 5), int((e - key[0] * 1000) * 5)
-                r, _, b = tiles[key][max(row - 2, 0) : row + 3, max(column - 2, 0) : column + 3].reshape(-1, 3).mean(0)
+                r, _, b = (
+                    tiles[key][max(row - 2, 0) : row + 3, max(column - 2, 0) : column + 3]
+                    .reshape(-1, 3)
+                    .mean(0)
+                )
                 votes.append(r > 1.25 * b + 8)
         red.append(bool(votes and sum(votes) * 2 >= len(votes)))
     return red
@@ -320,16 +338,30 @@ def main() -> None:
     def tint(number: int) -> list[float]:
         return [round(min(c * SHADES[number % 3], 1.0), 4) for c in place.PLASTER[number // 3]]
 
-    parts = [
-        p for p in ground(place.parts(place.load("munich")))
-    ]
+    parts = [p for p in ground(place.parts(place.load("munich")))]
     keep = {"paint", "kerbs"}
     parts += [p for p in place.parts(place.load("munich")) if p.material.name in keep]
     for name, points in made.items():
-        parts.append(place._tiled(Material(name, (0.6, 0.3, 0.2) if name == "tiles" else (0.3, 0.3, 0.32)), points))
+        parts.append(
+            place._tiled(
+                Material(name, (0.6, 0.3, 0.2) if name == "tiles" else (0.3, 0.3, 0.32)), points
+            )
+        )
     for number, points in sorted(town.bare.items()):
-        parts.append(loose(Material(f"bare walls {number}", tint(number)), points, np.array(points)[:, [0, 2]] / 2))
-    parts.append(loose(Material("behind glass", (0.02, 0.02, 0.02)), town.behind, np.array(town.behind)[:, [0, 2]]))
+        parts.append(
+            loose(
+                Material(f"bare walls {number}", tint(number)),
+                points,
+                np.array(points)[:, [0, 2]] / 2,
+            )
+        )
+    parts.append(
+        loose(
+            Material("behind glass", (0.02, 0.02, 0.02)),
+            town.behind,
+            np.array(town.behind)[:, [0, 2]],
+        )
+    )
     target = TARGET / "lod2"
     target.mkdir(parents=True, exist_ok=True)
     (target / "city.glb").write_bytes(write_glb(parts))
@@ -347,12 +379,26 @@ def main() -> None:
          "fronts": [[round(float(v), 2) for v in f] for f in h["fronts"]]}
         for h, r in zip(houses, red, strict=True)
     ], ensure_ascii=False) + "\n")  # fmt: skip
-    print(len(houses), "buildings,", sum(red), "with red tiles;", len(town.fronts), "fronts of",
-          round(sum(f[0] for f in town.fronts) / 1000, 1), "km;", sum(len(s) for s in town.spots.values()), "pieces in", len(fronts), "groups")
+    print(
+        len(houses),
+        "buildings,",
+        sum(red),
+        "with red tiles;",
+        len(town.fronts),
+        "fronts of",
+        round(sum(f[0] for f in town.fronts) / 1000, 1),
+        "km;",
+        sum(len(s) for s in town.spots.values()),
+        "pieces in",
+        len(fronts),
+        "groups",
+    )
     print({p.material.name: len(p.corners) // 3 for p in parts})
     each = np.array([floors_for(h)[1] for _, h, n in town.fronts if n > 1])
-    print(f"upper floors: median {np.median(each):.2f} m, from {each.min():.2f} to {each.max():.2f}; "
-          f"{np.mean((each > 3.29) & (each < 4.21)):.0%} between 3.3 and 4.2")
+    print(
+        f"upper floors: median {np.median(each):.2f} m, from {each.min():.2f} to {each.max():.2f}; "
+        f"{np.mean((each > 3.29) & (each < 4.21)):.0%} between 3.3 and 4.2"
+    )
     print("floors", sorted(collections.Counter(n for _, _, n in town.fronts).items()))
 
 
