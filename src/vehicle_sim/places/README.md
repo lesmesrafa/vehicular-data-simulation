@@ -11,5 +11,9 @@ From the map: the streets and their directions, the outlines of the houses, the 
 trees, street lamps, crossings and traffic lights are. About half of the houses have a known height or
 number of floors.
 
-Made up: the number of lanes, the timing of the lights, the other heights (like those of the houses around),
+From an aerial photo of 24 August 2024 (Bayerische Vermessungsverwaltung – www.geodaten.bayern.de,
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); lanes traced from it): the lanes of Ludwigstraße and
+Schellingstraße near where they cross.
+
+Made up: the number of the other lanes, the timing of the lights, the other heights (like those of the houses around),
 the fronts and roofs of the houses, and the size of the trees.

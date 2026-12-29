@@ -30,6 +30,7 @@ import shapely.affinity
 import shapely.ops
 import sumo
 import sumolib
+from munich_lanes import LANES, WIDTH_M
 
 NAME = "munich"  # Maxvorstadt, between the Alte Pinakothek and the university
 RELEASE = "2026-12-16.0"
@@ -123,6 +124,54 @@ def write_osm(roads: list[dict], signals: list[dict], target: Path) -> None:
     ET.ElementTree(root).write(target, encoding="utf-8")
 
 
+def move_lanes(network: Path) -> Path:
+    """The same network with the measured lanes of munich_lanes.py, which are also more."""
+    convert = str(Path(sumo.SUMO_HOME) / "bin/netconvert")
+    pieces = network.with_name("pieces")
+    subprocess.run([convert, "--sumo-net-file", str(network), "--plain-output-prefix", str(pieces)],
+                   check=True)  # fmt: skip
+    edges, links = (Path(f"{pieces}.{kind}.xml") for kind in ("edg", "con"))
+    tree = ET.parse(links)
+    again = {link.get("from") for link in tree.findall("connection") if link.get("to") in LANES}
+    for link in tree.findall("*"):  # SUMO makes these again, with their traffic lights
+        if link.get("from") in again | LANES.keys() or link.tag != "connection":
+            tree.getroot().remove(link)
+    tree.write(links)
+    moved, set_back = network.with_name("moved.net.xml"), {}
+    for _ in range(2):
+        tree = ET.parse(edges)
+        for edge in tree.findall("edge"):
+            lanes = LANES.get(edge.get("id"))
+            if not lanes:
+                continue
+            for lane in edge.findall("lane"):
+                edge.remove(lane)
+            edge.set("numLanes", str(len(lanes)))
+            edge.set("endOffset", f"{set_back.get(edge.get('id'), 0.0):.2f}")
+            for number, line in enumerate(lanes):
+                shape = " ".join(f"{x},{y}" for x, y in line)
+                width = str(WIDTH_M[edge.get("name")])
+                ET.SubElement(edge, "lane", index=str(number), width=width, shape=shape)
+        tree.write(edges)
+        subprocess.run([
+            convert, "--node-files", f"{pieces}.nod.xml", "--edge-files", str(edges),
+            "--connection-files", str(links), "-o", str(moved),
+            "--offset.disable-normalization", "true", "--output.street-names", "true",
+            "--no-turnarounds", "true", "--junctions.limit-turn-speed", "2.0",
+            "--default.junctions.radius", "6", "--junctions.corner-detail", "5",
+        ], check=True)  # fmt: skip
+        # SUMO ends a lane at the crossing, but the painted stop line is a little before it.
+        made = sumolib.net.readNet(str(moved))
+        for name, lanes in LANES.items():
+            end = made.getEdge(name).getLane(0).getShape()[-1]
+            (ax, ay), (bx, by) = lanes[0][-2:]
+            beyond = ((end[0] - bx) * (bx - ax) + (end[1] - by) * (by - ay)) / math.dist(
+                (ax, ay), (bx, by)
+            )
+            set_back[name] = max(0.0, beyond) if beyond < 20 else 0.0
+    return moved
+
+
 def write_network(osm: Path, target: Path) -> None:
     latitude, longitude = ORIGIN
     plain = osm.with_name("place.net.xml")
@@ -137,6 +186,7 @@ def write_network(osm: Path, target: Path) -> None:
         "--tls.guess-signals", "true", "--tls.discard-simple", "true", "--tls.join", "true",
         "--junctions.limit-turn-speed", "2.0", "--default.junctions.radius", "6",
     ], check=True)  # fmt: skip
+    plain = move_lanes(plain)
     # No time in the file, so that the same map gives the same file.
     text = plain.read_text().split("-->", 1)[-1].lstrip()
     target.write_bytes(gzip.compress(text.encode(), mtime=0))
