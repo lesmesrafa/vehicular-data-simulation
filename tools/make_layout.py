@@ -85,12 +85,22 @@ def drive(unreal: bool) -> dict:
     return row(column(behind, row(street_map, choose, 66), 64), column(camera, lidar), 58)
 
 
-def cars() -> dict:
+def cars(unreal: bool) -> dict:
+    """One car at a time: choose it, see through its cameras and read its data."""
+    choose = panel("Parameters", "Choose a car: selected_car")
     table = panel("Table", "All the cars", topicPath="/fleet/cars.cars[:]")
+    camera = panel("Image", "Camera of the selected car", imageMode={
+        "imageTopic": f"/{CAR}/camera", "calibrationTopic": f"/{CAR}/calibration",
+    })  # fmt: skip
     signals = panel("RawMessages", "Signals of the selected car", topicPath=f"/{CAR}/signals")
     imu = panel("RawMessages", "IMU of the selected car", topicPath=f"/{CAR}/imu")
-    choose = panel("Parameters", "Choose a car: selected_car")
-    return row(table, column(choose, column(signals, imu), 25), 60)
+    pictures = camera
+    if unreal:
+        chase = panel("Image", "Selected car from behind", imageMode={
+            "imageTopic": f"/{CAR}/chase",
+        })  # fmt: skip
+        pictures = column(chase, camera)
+    return row(column(choose, table, 22), row(pictures, column(signals, imu), 68), 30)
 
 
 def dashboard() -> dict:
@@ -145,7 +155,7 @@ def write(name: str, unreal: bool) -> None:
     panels.clear()
     tabs = [
         ("Drive", drive(unreal)),
-        ("Cars", cars()),
+        ("Cars", cars(unreal)),
         ("Dashboard", dashboard()),
         ("Diagnostics", diagnostics()),
     ]
