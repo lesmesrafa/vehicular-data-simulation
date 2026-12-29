@@ -1,4 +1,4 @@
-"""Camera and LiDAR of one car, seen by Webots.
+"""Camera and LiDAR of one car at a time, seen by Webots.
 
 Webots and the program that talks to it run apart from the traffic, so that a slow picture never
 holds up the signals: while Webots is busy with one moment, the moments in between are skipped.
@@ -120,12 +120,15 @@ class WebotsSensors:
     ) -> bool:
         """Ask for the frame of this moment. Not done, and counted, if the last is not ready.
 
+        ``car`` may be any of them: it changes places with the one that Webots has the sensors on.
         ``lamps`` says which lamp is on in each traffic light of the place.
         """
         if self._busy:
             self.skipped += 1
             return False
-        self._pipe.send((time_s, poses[car], [poses[name] for name in self._others], lamps))
+        first = (poses.keys() - set(self._others)).pop()
+        others = [poses[first if name == car else name] for name in self._others]
+        self._pipe.send((time_s, poses[car], others, lamps))
         self._busy = True
         return True
 

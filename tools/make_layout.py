@@ -8,7 +8,7 @@ from itertools import count
 from pathlib import Path
 
 FOLDER = Path(__file__).parents[1] / "layouts"
-CAR = "car-1"
+CAR = "selected"  # the one that the parameter selected_car names
 number = count(1)
 panels: dict[str, dict] = {}
 
@@ -28,7 +28,7 @@ def column(first, second, share: float = 50) -> dict:
 
 
 def view(title: str, distance: float, phi: float, sky: str, shown: list[str]) -> str:
-    """The first car from behind, however it turns."""
+    """The selected car from behind, however it turns."""
     topics = {
         topic: {"visible": topic in shown, "showOutlines": topic.endswith("/boxes")}
         for topic in ("/scene", "/scene/cars", "/scene/lights", "/scene/trip", f"/{CAR}/boxes",
@@ -81,7 +81,16 @@ def drive(unreal: bool) -> dict:
         "imageTopic": f"/{CAR}/camera", "calibrationTopic": f"/{CAR}/calibration",
     })  # fmt: skip
     street_map = panel("map", "Map", layer="map", followTopic="/fleet/gps", zoomLevel=16)
-    return row(column(behind, street_map, 64), column(camera, lidar), 58)
+    choose = panel("Parameters", "Choose a car: selected_car")
+    return row(column(behind, row(street_map, choose, 66), 64), column(camera, lidar), 58)
+
+
+def cars() -> dict:
+    table = panel("Table", "All the cars", topicPath="/fleet/cars.cars[:]")
+    signals = panel("RawMessages", "Signals of the selected car", topicPath=f"/{CAR}/signals")
+    imu = panel("RawMessages", "IMU of the selected car", topicPath=f"/{CAR}/imu")
+    choose = panel("Parameters", "Choose a car: selected_car")
+    return row(table, column(choose, column(signals, imu), 25), 60)
 
 
 def dashboard() -> dict:
@@ -134,7 +143,12 @@ def write(name: str, unreal: bool) -> None:
     global number
     number = count(1)
     panels.clear()
-    tabs = [("Drive", drive(unreal)), ("Dashboard", dashboard()), ("Diagnostics", diagnostics())]
+    tabs = [
+        ("Drive", drive(unreal)),
+        ("Cars", cars()),
+        ("Dashboard", dashboard()),
+        ("Diagnostics", diagnostics()),
+    ]
     tab = panel("Tab", activeTabIdx=0,
                 tabs=[{"title": title, "layout": layout} for title, layout in tabs])  # fmt: skip
     layout = {"configById": panels, "globalVariables": {}, "userNodes": {},

@@ -9,10 +9,14 @@ On a real place also:
   /scene                 streets and buildings
   /scene/cars            the body of every vehicle
   /scene/lights          the lamps that are on in the traffic lights
-  /scene/trip            the way of the first vehicle to its destination
-  and those of dashboard.py
-With Webots also, 10 Hz:
-  /<vehicle>/camera, /<vehicle>/chase, /<vehicle>/calibration, /<vehicle>/lidar
+  /scene/trip            the way of the selected vehicle to its destination
+  /fleet/cars            a table of all the vehicles, 2 Hz
+  /selected/signals, /selected/imu and those of dashboard.py
+With Webots or Unreal also, 10 Hz:
+  /selected/camera, /selected/chase, /selected/calibration, /selected/lidar
+
+One vehicle at a time is selected: the parameter ``selected_car`` says which, and anyone who is
+connected can change it, for example in the Parameters panel.
 """
 
 import colorsys
@@ -55,6 +59,7 @@ from foxglove.messages import (
     Timestamp,
     Vector3,
 )
+from foxglove.websocket import Parameter
 
 from vehicle_sim import webots_world
 from vehicle_sim.dashboard import GROUND, CarAt, Dashboard, Health
@@ -62,7 +67,7 @@ from vehicle_sim.fleet import Batch
 from vehicle_sim.geo import LocalOrigin
 from vehicle_sim.model3d import read_glb, write_glb
 from vehicle_sim.place import LAMP_AHEAD_M, LAMP_HEIGHTS, Place, parts
-from vehicle_sim.sumo import Trip
+from vehicle_sim.sumo import Trip, vehicle_name
 from vehicle_sim.webots_sensors import Frame, pose_of
 from vehicle_sim.webots_sensors import Pose as CarPose
 
@@ -95,12 +100,39 @@ def _model(content: bytes) -> ModelPrimitive:
     )
 
 
-class _Newcomers(foxglove.websocket.ServerListener):
-    """Remembers the topics that someone has just opened: they still lack what never changes."""
+SELECTED_CAR = "selected_car"  # the parameter
+
+
+class _Listener(foxglove.websocket.ServerListener):
+    """Remembers the topics that someone has just opened, which still lack what never changes,
+    and which vehicle they want to see."""
 
     def __init__(self):
         self._lock = threading.Lock()  # the server calls from its own thread
         self._topics: set[str] = set()
+        self.names: list[str] = []
+        self.selected = ""
+
+    def parameters(self) -> list[Parameter]:
+        return [Parameter(SELECTED_CAR, value=self.selected)] if self.names else []
+
+    def on_get_parameters(self, client, param_names, request_id=None) -> list[Parameter]:
+        return self.parameters()
+
+    def on_set_parameters(self, client, parameters, request_id=None) -> list[Parameter]:
+        for parameter in parameters:
+            if parameter.name == SELECTED_CAR:
+                self.select(parameter.get_value())
+        return self.parameters()
+
+    def select(self, wanted: object) -> None:
+        """``car-7`` or just 7. Anything else changes nothing."""
+        if isinstance(wanted, float) and wanted.is_integer():  # numbers may come as floats
+            wanted = int(wanted)
+        name = str(wanted).strip().lower()
+        name = vehicle_name(int(name)) if name.isdecimal() else name
+        if name in self.names:
+            self.selected = name
 
     def on_subscribe(self, client, channel) -> None:
         with self._lock:
@@ -115,13 +147,14 @@ class _Newcomers(foxglove.websocket.ServerListener):
 class FoxgloveView:
     def __init__(self, host: str, port: int, recording: Path | None = None):
         self._context = foxglove.Context()
-        self._newcomers = _Newcomers()
+        self._listener = _Listener()
         self.server = foxglove.start_server(
             name="vehicle-sim",
             host=host,
             port=port,
             context=self._context,
-            server_listener=self._newcomers,
+            server_listener=self._listener,
+            capabilities=[foxglove.websocket.Capability.Parameters],
         )
         self._recording = None
         if recording:
@@ -133,6 +166,10 @@ class FoxgloveView:
         self._map = LocationFixesChannel("/fleet/gps", context=self._context)
         self._channels: dict[str, foxglove.Channel] = {}
         self._place: Place | None = None
+
+    @property
+    def selected(self) -> str:
+        return self._listener.selected
 
     def _nanos(self, time_s: float) -> int:
         return (self.start_us + round(time_s * 1_000_000)) * 1000
@@ -168,15 +205,17 @@ class FoxgloveView:
             )
             self._log(f"/{name}/signals", asdict(signals), nanos)
             self._log(f"/{name}/imu", asdict(imu), nanos)
+            if name == self.selected:
+                self._log("/selected/signals", asdict(signals), nanos)
+                self._log("/selected/imu", asdict(imu), nanos)
         if fixes:
             self._map.log(LocationFixes(fixes=fixes), log_time=latest)
 
     # The place in three dimensions
 
     def open_place(
-        self, place: Place, origin: LocalOrigin, names: list[str], trips: list[Trip]
+        self, place: Place, origin: LocalOrigin, names: list[str], trips: dict[str, list[Trip]]
     ) -> None:
-        """``trips`` are those of the first vehicle."""
         self._place, self._origin, self._names, self._trips = place, origin, names, trips
         self._transforms = FrameTransformsChannel("/tf", context=self._context)
         self._scenes = {
@@ -186,13 +225,15 @@ class FoxgloveView:
         self._still = {"/scene": [_still_scene(place)], "/scene/cars": _cars(names)}
         self._due = set(self._scenes)
         self._lamps: list[str | None] = []
-        self._trip = -1
-        self._dashboard = Dashboard(self._context, place, names[0], [t.street for t in trips])
+        self._shown = ("", -1)  # the vehicle and the trip in /scene/trip
+        self._steps = 0
+        self._dashboard = Dashboard(self._context, place)
+        self._listener.names = names
+        self._listener.select(names[0])
+        self.server.publish_parameter_values(self._listener.parameters())  # to early clients
 
-    def show_place(
-        self, batches: dict[str, Batch], lights: dict[str, str], trip: int, health: Health
-    ) -> None:
-        """Where the vehicles are now, the traffic lights and the way of the first vehicle."""
+    def show_place(self, batches: dict[str, Batch], lights: dict[str, str], health: Health) -> None:
+        """Where the vehicles are now, the traffic lights and all about the selected vehicle."""
         moving = {name: batch.signals[-1] for name, batch in batches.items() if batch.signals}
         if not moving:
             return
@@ -203,9 +244,12 @@ class FoxgloveView:
             pose = pose_of(x, y, signals.heading_deg)
             frames.append(_frame(nanos, GROUND, name, (pose.x, pose.y, 0.0), _turned(pose.yaw)))
             cars[name] = CarAt(pose.x, pose.y, pose.yaw, signals.speed_kmh)
+        chosen = self.selected
+        here, trip, trips = cars[chosen], batches[chosen].trip, self._trips[chosen]
+        frames.append(_frame(nanos, GROUND, "selected", (here.x, here.y, 0.0), _turned(here.yaw)))
         self._transforms.log(FrameTransforms(transforms=frames), log_time=nanos)
 
-        self._due |= self._newcomers.take()
+        self._due |= self._listener.take()
         for topic, entities in self._still.items():
             if topic in self._due:
                 for entity in entities:
@@ -216,23 +260,40 @@ class FoxgloveView:
             self._scenes["/scene/lights"].log(
                 SceneUpdate(entities=[_glow(self._place, lamps)]), log_time=nanos
             )
-        if (trip != self._trip or "/scene/trip" in self._due) and trip < len(self._trips):
-            self._trip = trip
+        if chosen != self._shown[0]:
+            self._dashboard.select(chosen, [each.street for each in trips])
+        if ((chosen, trip) != self._shown or "/scene/trip" in self._due) and trip < len(trips):
+            self._shown = (chosen, trip)
             self._scenes["/scene/trip"].log(
-                SceneUpdate(entities=[_way(self._trips[trip])]), log_time=nanos
+                SceneUpdate(entities=[_way(trips[trip])]), log_time=nanos
             )
         self._due.clear()
-        samples = batches[self._names[0]].signals
-        self._dashboard.show(nanos, samples, cars, lamps, trip, health)
+        self._dashboard.show(nanos, batches[chosen].signals, cars, lamps, trip, health)
+        if self._steps % 10 == 0:
+            self._log("/fleet/cars", {"cars": self._table(cars, batches)}, nanos)
+        self._steps += 1
+
+    def _table(self, cars: dict[str, CarAt], batches: dict[str, Batch]) -> list[dict]:
+        rows = []
+        for name, car in cars.items():
+            trip, trips = batches[name].trip, self._trips[name]
+            rows.append(
+                {
+                    "car": name,
+                    "selected": name == self.selected,
+                    "speed_kmh": round(car.speed_kmh, 1),
+                    "destination": trips[trip].street if trip < len(trips) else "",
+                }
+            )
+        return rows
 
     # Camera and LiDAR
 
-    def open_sensors(self, name: str, width: int, height: int) -> None:
-        self._sensor_car = name
+    def open_sensors(self, width: int, height: int) -> None:
         self._pictures = {
-            "camera": CompressedImageChannel(f"/{name}/camera", context=self._context)
+            "camera": CompressedImageChannel("/selected/camera", context=self._context)
         }
-        self._calibration = CameraCalibrationChannel(f"/{name}/calibration", context=self._context)
+        self._calibration = CameraCalibrationChannel("/selected/calibration", context=self._context)
         self._lidar = None
         focal = width / 2 / math.tan(webots_world.CAMERA_ANGLE / 2)
         self._lens = {
@@ -244,8 +305,8 @@ class FoxgloveView:
 
     def show_picture(self, time_s: float, jpeg: bytes, view: str = "camera") -> None:
         """From the camera of the car, or from the one that follows it, "chase"."""
-        name, nanos = self._sensor_car, self._nanos(time_s)
-        stamp, frame = _stamp(nanos), f"{name}/{view}"
+        nanos = self._nanos(time_s)
+        stamp, frame = _stamp(nanos), f"selected/{view}"
         if view not in self._pictures:
             self._pictures[view] = CompressedImageChannel(f"/{frame}", context=self._context)
         self._pictures[view].log(
@@ -255,7 +316,7 @@ class FoxgloveView:
         if view != "camera":
             return
         # The camera frame of ROS and OpenCV: x right, y down, z into the picture.
-        place = _frame(nanos, name, frame, webots_world.CAMERA_AT,
+        place = _frame(nanos, "selected", frame, webots_world.CAMERA_AT,
                        Quaternion(x=-0.5, y=0.5, z=-0.5, w=0.5))  # fmt: skip
         self._transforms.log(FrameTransforms(transforms=[place]), log_time=nanos)
         self._calibration.log(
@@ -263,11 +324,11 @@ class FoxgloveView:
         )
 
     def show_lidar(self, frame: Frame) -> None:
-        name, nanos = self._sensor_car, self._nanos(frame.time_s)
-        stamp, lidar = _stamp(nanos), f"{name}/lidar"
+        nanos = self._nanos(frame.time_s)
+        stamp, lidar = _stamp(nanos), "selected/lidar"
         if self._lidar is None:
             self._lidar = PointCloudChannel(f"/{lidar}", context=self._context)
-        place = _frame(nanos, name, lidar, webots_world.LIDAR_AT, _turned(0.0))
+        place = _frame(nanos, "selected", lidar, webots_world.LIDAR_AT, _turned(0.0))
         self._transforms.log(FrameTransforms(transforms=[place]), log_time=nanos)
         self._lidar.log(
             PointCloud(

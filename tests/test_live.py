@@ -3,6 +3,7 @@ import json
 from collections import Counter
 
 import pytest
+from foxglove.websocket import Parameter
 
 from vehicle_sim import live, stream, sumo
 from vehicle_sim.fleet import Batch
@@ -131,7 +132,7 @@ def test_a_real_place_is_shown_again_to_whoever_comes_later(tmp_path):
     scenario = sumo.on_place("munich")
     view = FoxgloveView("127.0.0.1", free_port(), tmp_path / "run.mcap")
     trip = sumo.Trip("Ludwigstraße", [(0.0, 0.0), (10.0, 0.0)], 3)
-    view.open_place(place.load("munich"), scenario.origin, ["car-1"], [trip])
+    view.open_place(place.load("munich"), scenario.origin, ["car-1"], {"car-1": [trip]})
     sent = Counter()
     for topic, channel in list(view._scenes.items()):
         view._scenes[topic] = type(
@@ -143,14 +144,53 @@ def test_a_real_place_is_shown_again_to_whoever_comes_later(tmp_path):
 
     def step(n):
         state = VehicleState(n * 0.05, 48.14925, 11.57525, 90.0, 0.0, 0.0)
-        view.show_place({"car-1": car.advance(state)}, {}, 0, Health())
+        view.show_place({"car-1": car.advance(state)}, {}, Health())
 
     step(1)
     once = Counter(sent)
     assert set(once) == {"/scene", "/scene/cars", "/scene/lights", "/scene/trip"}
     step(2)
     assert sent == once  # nothing changed, nothing sent
-    view._newcomers.on_subscribe(None, type("Channel", (), {"topic": "/scene"}))
+    view._listener.on_subscribe(None, type("Channel", (), {"topic": "/scene"}))
     step(3)
     assert sent["/scene"] == 2 * once["/scene"] and sent["/scene/cars"] == once["/scene/cars"]
+    view.close()
+
+
+def test_anyone_can_select_another_car(tmp_path):
+    from vehicle_sim import place
+    from vehicle_sim.dashboard import Health
+    from vehicle_sim.fleet import Vehicle
+    from vehicle_sim.foxglove_view import FoxgloveView
+    from vehicle_sim.state import VehicleState
+
+    names = ["car-1", "car-2"]
+    trips = {name: [sumo.Trip(f"Street of {name}", [(0.0, 0.0), (9.0, 0.0)], 3)] for name in names}
+    cars = {name: Vehicle(name, 1, 650.0) for name in names}
+    view = FoxgloveView("127.0.0.1", free_port(), tmp_path / "run.mcap")
+    view.open_place(place.load("munich"), sumo.on_place("munich").origin, names, trips)
+    states = []
+    view._dashboard._state = type("Spy", (), {"log": lambda _, m, log_time: states.append(m)})()
+
+    def step(n):
+        batches = {
+            name: car.advance(VehicleState(n * 0.05, 48.149, 11.575 + at / 1000, 90.0, 0.0, 0.0))
+            for at, (name, car) in enumerate(cars.items())
+        }
+        view.show(batches)
+        view.show_place(batches, {}, Health())
+
+    def choose(value):
+        answer = view._listener.on_set_parameters(None, [Parameter("selected_car", value=value)])
+        return answer[0].get_value()
+
+    for n in range(1, 4):
+        step(n)
+    assert states[-1]["car"] == "car-1"
+    assert choose("car-2") == "car-2"
+    for n in range(4, 8):
+        step(n)
+    assert (states[-1]["car"], states[-1]["destination"]) == ("car-2", "Street of car-2")
+    assert [choose(value) for value in ("car-9", "", 1, "2", 1.0, float("nan"), True)] == [
+        "car-2", "car-2", "car-1", "car-2", "car-1", "car-1", "car-1"]  # fmt: skip
     view.close()

@@ -4,7 +4,7 @@ Simulates road traffic and gives the signals of each vehicle, named after the
 [COVESA Vehicle Signal Specification](https://covesa.github.io/vehicle_signal_specification/).
 
 What works today: cars drive on the real streets of Maxvorstadt in Munich, each one from
-destination to destination, and stream their signals, GPS and IMU live. The first car can also carry a
+destination to destination, and stream their signals, GPS and IMU live. The car that you select also has a
 camera and a LiDAR. [Foxglove](https://foxglove.dev/download) shows it all in 3D and on a map. The goal
 is up to 100 vehicles with camera and LiDAR on a few of them.
 
@@ -23,11 +23,16 @@ uv run vehicle-sim-live --sensors --webots ~/path/to/Webots.app
 
 In Foxglove, choose *Open connection*, *Foxglove WebSocket* and `ws://localhost:8765`, and then
 *Import from file* in the layout menu with [layouts/one-car.json](layouts/one-car.json).
-It has three tabs:
+It has four tabs:
 
 - **Drive:** the car from behind, the map, the camera, and what the LiDAR sees.
+- **Cars:** a table of all the cars, and the signals and IMU of the selected one.
 - **Dashboard:** gauges, the light ahead, the indicators, and graphs.
 - **Diagnostics:** how each sensor is doing, the events on the way, the sound of the car and the raw data.
+
+**To look at another car,** change `selected_car` in the *Parameters* panel, for example to `car-7` or just `7`.
+The cameras, the LiDAR and all the other panels then follow that car. Everyone who is connected sees the
+same one. The signals and the IMU of every car are always there, as `/car-7/signals` and `/car-7/imu`.
 
 Without `--sensors` it does not need Webots, and there is no camera or LiDAR.
 
@@ -50,7 +55,7 @@ kept up with the clock.
 | Option | Default | Meaning |
 |---|---|---|
 | `--vehicles` | 1 | Vehicles on the road, up to 100. |
-| `--sensors` | | Camera and LiDAR on the first vehicle. |
+| `--sensors` | | Camera and LiDAR on the selected vehicle. |
 | `--unreal` | | Pictures by Unreal Engine, once it connects to `--unreal-port` (7830). |
 | `--webots FOLDER` | `WEBOTS_HOME`, or the usual place | Where Webots is. |
 | `--minutes` | 15 | Length of the run. |

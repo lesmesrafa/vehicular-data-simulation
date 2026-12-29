@@ -1,11 +1,11 @@
-"""What the first car tells a dashboard in Foxglove, besides its signals.
+"""What the selected car tells a dashboard in Foxglove, besides its signals.
 
 Topics:
   /diagnostics        how each sensor and the simulator itself are doing, 1 Hz
   /events             what happens on the way, as log messages
-  /<vehicle>/state    in words: moving or stopped, the light ahead, the destination, 10 Hz
-  /<vehicle>/boxes    boxes around the cars and traffic lights nearby, 10 Hz
-  /<vehicle>/audio    the sound of the motor, the tyres and the indicators, 20 Hz
+  /selected/state     in words: moving or stopped, the light ahead, the destination, 10 Hz
+  /selected/boxes     boxes around the cars and traffic lights nearby, 10 Hz
+  /selected/audio     the sound of the motor, the tyres and the indicators, 20 Hz
 
 The boxes are where the simulator knows that things are. Nothing detects them in the camera or the
 LiDAR. The sound is made up from the speed and the pedals.
@@ -108,9 +108,8 @@ def _stamp(nanos: int) -> Timestamp:
 
 
 class Dashboard:
-    def __init__(self, context: foxglove.Context, place: Place, name: str, streets: list[str]):
-        """``streets`` are the destinations of the car, one for each trip."""
-        self._place, self._name, self._streets = place, name, streets
+    def __init__(self, context: foxglove.Context, place: Place):
+        self._place = place
         self._diagnostics = foxglove.Channel(
             "/diagnostics",
             message_encoding="json",
@@ -121,15 +120,19 @@ class Dashboard:
             ),
             context=context,
         )
-        self._state = foxglove.Channel(f"/{name}/state", message_encoding="json", context=context)
+        self._state = foxglove.Channel("/selected/state", message_encoding="json", context=context)
         self._events = LogChannel("/events", context=context)
-        self._boxes = SceneUpdateChannel(f"/{name}/boxes", context=context)
-        self._audio = RawAudioChannel(f"/{name}/audio", context=context)
+        self._boxes = SceneUpdateChannel("/selected/boxes", context=context)
+        self._audio = RawAudioChannel("/selected/audio", context=context)
         self._sound = Sound()
         self._steps = 0
+        self._before = Health()
+
+    def select(self, name: str, streets: list[str]) -> None:
+        """The car to tell about. ``streets`` are its destinations, one for each trip."""
+        self._name, self._streets = name, streets
         self._stopped_since: float | None = None
         self._last: dict[str, object] = {}
-        self._before = Health()
 
     def show(
         self,
@@ -140,7 +143,7 @@ class Dashboard:
         trip: int,
         health: Health,
     ) -> None:
-        """One step of the traffic. ``samples`` are the signals of the first car in it."""
+        """One step of the traffic. ``samples`` are the signals of the car in it."""
         self._audio.log(
             RawAudio(timestamp=_stamp(nanos), data=self._sound.play(samples), format="pcm-s16",
                      sample_rate=AUDIO_HZ, number_of_channels=1),
@@ -175,6 +178,7 @@ class Dashboard:
             motion = "parked"
         turning = "left" if now.turn_left else "right" if now.turn_right else "off"
         return {
+            "car": self._name,
             "motion": motion,
             "light_ahead": light,
             "light_distance_m": round(ahead[1], 1) if ahead else None,
@@ -269,7 +273,7 @@ class Dashboard:
 
         def status(name: str, level: int, message: str, **values) -> dict:
             return {
-                "level": level, "name": name, "message": message, "hardware_id": self._name,
+                "level": level, "name": name, "message": message, "hardware_id": "selected",
                 "values": [{"key": key.replace("_", " "), "value": str(value)}
                            for key, value in values.items()],
             }  # fmt: skip
@@ -285,7 +289,7 @@ class Dashboard:
         checks = [
             status("Clock", OK if late < 50 else WARNING if late < 500 else ERROR,
                    "On time" if late < 50 else "Behind the clock", delay_ms=round(late, 1)),
-            status("GPS", OK, "Running", rate_hz=10),
+            status("GPS", OK, "Running", car=self._name, rate_hz=10),
             status("IMU", OK, "Running", rate_hz=100),
             status("Camera", *rate("pictures"), pictures_last_second=frames,
                    skipped_last_second=skipped, skipped_in_all=health.frames_skipped),

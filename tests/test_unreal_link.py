@@ -53,11 +53,11 @@ def test_poses_go_out_and_pictures_come_back(link):
     assert not link.ask(0.0, poses, [])  # nobody there: not counted as skipped
     client, lines, welcome = connect(link)
     assert len(welcome["colors"]) == 3 and welcome["colors"][0] is None
-    assert link.ask(0.1, poses, ["red", None])
+    assert link.ask(0.1, poses, ["red", None], focus=2)
     assert not link.ask(0.2, poses, ["red", None]) and link.skipped == 1
     order = json.loads(lines.readline())
     assert order["cars"][:2] == [[100.0, -200.0, 0.0], [0.0, 0.0, -90.0]]
-    assert order["lamps"] == ["red", None]
+    assert order["lamps"] == ["red", None] and order["focus"] == 2
     client.sendall(answer(order["time_s"]))
     seen = until(link.pictures)
     assert seen.time_s == 0.1 and list(seen.jpegs) == ["camera", "chase"]
@@ -119,4 +119,4 @@ def test_a_live_run_shows_the_pictures(tmp_path):
     lights = place.load("munich").traffic_lights
     assert len(orders[0]["cars"]) == 2 and len(orders[0]["lamps"]) == len(lights)
     data = (tmp_path / "run.mcap").read_bytes()
-    assert b"/car-1/chase" in data and b"/car-1/camera" in data
+    assert b"/selected/chase" in data and b"/selected/camera" in data

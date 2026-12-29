@@ -20,7 +20,7 @@ class LiveOptions:
     stream_port: int = 7800
     foxglove_port: int | None = 8765  # None: no Foxglove
     recording: Path | None = None  # an MCAP file, only with Foxglove
-    sensors: bool = False  # camera and LiDAR on the first vehicle: a real place and Foxglove
+    sensors: bool = False  # camera and LiDAR on the selected vehicle: a real place and Foxglove
     unreal_port: int | None = None  # pictures by Unreal: a real place and Foxglove
     webots: Path | None = None  # the folder of Webots; None: where it usually is
     picture: tuple[int, int] = (1280, 720)
@@ -76,9 +76,9 @@ async def run(
                 view = FoxgloveView(options.host, options.foxglove_port, options.recording)
             if view and scenario.place:
                 scene = place.load(scenario.place)
-                view.open_place(scene, scenario.origin, everyone, traffic.trips[first])
+                view.open_place(scene, scenario.origin, everyone, traffic.trips)
                 if looks:
-                    view.open_sensors(first, *options.picture)
+                    view.open_sensors(*options.picture)
                 if options.unreal_port is not None:
                     unreal = UnrealLink(len(everyone), options.unreal_port, *options.picture)
                 if options.sensors:
@@ -107,7 +107,7 @@ async def run(
                             frames_skipped=sensors.skipped if sensors else 0,
                             points=points,
                         )
-                        view.show_place(batches, traffic.lights, batches[first].trip, health)
+                        view.show_place(batches, traffic.lights, health)
                 if sensors:
                     if frame := sensors.frame():
                         view.show_lidar(frame)
@@ -123,9 +123,10 @@ async def run(
                     poses = {n: car_pose(scenario.origin, b) for n, b in batches.items()}
                     lamps, now_s = scene.lamps(traffic.lights), batches[first].signals[-1].time_s
                     if sensors:
-                        sensors.ask(now_s, poses, first, lamps)
+                        sensors.ask(now_s, poses, view.selected, lamps)
                     if unreal:
-                        unreal.ask(now_s, [poses[name] for name in everyone], lamps)
+                        focus = everyone.index(view.selected)
+                        unreal.ask(now_s, [poses[name] for name in everyone], lamps, focus)
                 report.values += sum(batch.values for batch in batches.values())
                 report.simulated_s = time_s
                 now = time.monotonic()

@@ -4,10 +4,12 @@ Unreal connects to a TCP port of this computer. All the lengths are in centimetr
 in degrees, in the axes of Unreal: x east, y south, turning clockwise.
 
 1. On connecting, Unreal gets one line of JSON that says what to prepare: the cars with their
-   colours (null: the colour of the model; the first one carries the cameras), the size of the
-   pictures, where the camera is on the car and its angle of view.
-2. For each moment it gets one line: ``{"time_s": ..., "cars": [[x, y, yaw], ...], "lamps": [...]}``
-   with "red", "yellow", "green" or null for each traffic light of spots.json, in its order.
+   colours (null: the colour of the model), the size of the pictures, where the camera is on the
+   car and its angle of view.
+2. For each moment it gets one line: ``{"time_s": ..., "focus": 0, "cars": [[x, y, yaw], ...],
+   "lamps": [...]}``. ``focus`` is the place in the list of the car to look from; it may change
+   from one moment to the next. The lamps are "red", "yellow", "green" or null for each traffic
+   light of spots.json, in its order.
 3. It answers with one line, ``{"time_s": ..., "pictures": {"camera": 81234, "chase": 90211}}``,
    and then the bytes of these files, JPEG or PNG, in that order.
 
@@ -70,8 +72,10 @@ class UnrealLink:
     def connected(self) -> bool:
         return self._client is not None
 
-    def ask(self, time_s: float, poses: list[Pose], lamps: list[str | None]) -> bool:
-        """Ask for the pictures of this moment, the car with the cameras first."""
+    def ask(
+        self, time_s: float, poses: list[Pose], lamps: list[str | None], focus: int = 0
+    ) -> bool:
+        """Ask for the pictures of this moment, seen from the car number ``focus``."""
         with self._lock:
             if self._client is None:
                 return False
@@ -80,7 +84,12 @@ class UnrealLink:
                 if time.monotonic() - self._asked > SILENCE_S:
                     self._hang_up(self._client)
                 return False
-            order = {"time_s": time_s, "cars": [spot(pose) for pose in poses], "lamps": lamps}
+            order = {
+                "time_s": time_s,
+                "focus": focus,
+                "cars": [spot(pose) for pose in poses],
+                "lamps": lamps,
+            }
             self._busy, self._asked = True, time.monotonic()
             with contextlib.suppress(OSError):  # the other thread notices too, and tidies up
                 self._client.sendall(_line(order))
