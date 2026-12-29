@@ -1,0 +1,412 @@
+{
+ "configById": {
+  "Image!p1": {
+   "imageMode": {
+    "imageTopic": "/car-1/chase"
+   },
+   "foxglovePanelTitle": "Car"
+  },
+  "3D!p2": {
+   "followTf": "car-1",
+   "fixedFrame": "map",
+   "followMode": "follow-pose",
+   "topics": {
+    "/scene": {
+     "visible": false,
+     "showOutlines": false
+    },
+    "/scene/cars": {
+     "visible": true,
+     "showOutlines": false
+    },
+    "/scene/lights": {
+     "visible": false,
+     "showOutlines": false
+    },
+    "/scene/trip": {
+     "visible": false,
+     "showOutlines": false
+    },
+    "/car-1/boxes": {
+     "visible": true,
+     "showOutlines": true
+    },
+    "/car-1/lidar": {
+     "visible": true,
+     "showOutlines": false,
+     "pointSize": 3,
+     "colorMode": "colormap",
+     "colorMap": "turbo",
+     "colorField": "z"
+    }
+   },
+   "layers": {},
+   "scene": {
+    "backgroundColor": "#0b0f16",
+    "transforms": {
+     "visible": false
+    },
+    "labelScaleFactor": 0.24
+   },
+   "cameraState": {
+    "perspective": true,
+    "distance": 45,
+    "phi": 50,
+    "thetaOffset": 90,
+    "fovy": 55,
+    "near": 0.5,
+    "far": 5000,
+    "target": [
+     0,
+     0,
+     0
+    ],
+    "targetOffset": [
+     4,
+     0,
+     0
+    ],
+    "targetOrientation": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "foxglovePanelTitle": "LiDAR"
+  },
+  "Image!p3": {
+   "imageMode": {
+    "imageTopic": "/car-1/camera",
+    "calibrationTopic": "/car-1/calibration"
+   },
+   "foxglovePanelTitle": "Camera"
+  },
+  "map!p4": {
+   "layer": "map",
+   "followTopic": "/fleet/gps",
+   "zoomLevel": 16,
+   "foxglovePanelTitle": "Map"
+  },
+  "Gauge!p5": {
+   "path": "/car-1/signals.speed_kmh",
+   "minValue": 0,
+   "maxValue": 60,
+   "colorMode": "colormap",
+   "colorMap": "red-yellow-green",
+   "reverse": true,
+   "foxglovePanelTitle": "Speed, km/h"
+  },
+  "Gauge!p6": {
+   "path": "/car-1/signals.accelerator_percent",
+   "minValue": 0,
+   "maxValue": 100,
+   "colorMode": "colormap",
+   "colorMap": "red-yellow-green",
+   "reverse": true,
+   "foxglovePanelTitle": "Accelerator, %"
+  },
+  "Gauge!p7": {
+   "path": "/car-1/signals.brake_kpa",
+   "minValue": 0,
+   "maxValue": 4000,
+   "colorMode": "colormap",
+   "colorMap": "red-yellow-green",
+   "reverse": true,
+   "foxglovePanelTitle": "Brake, kPa"
+  },
+  "Indicator!p8": {
+   "path": "/car-1/state.light_ahead",
+   "style": "bulb",
+   "fallbackColor": "#505860",
+   "fallbackLabel": "–",
+   "rules": [
+    {
+     "operator": "=",
+     "rawValue": "red",
+     "color": "#e5342b",
+     "label": "red"
+    },
+    {
+     "operator": "=",
+     "rawValue": "yellow",
+     "color": "#f2b705",
+     "label": "yellow"
+    },
+    {
+     "operator": "=",
+     "rawValue": "green",
+     "color": "#2fbf5b",
+     "label": "green"
+    }
+   ],
+   "foxglovePanelTitle": "Light ahead"
+  },
+  "Indicator!p9": {
+   "path": "/car-1/state.indicator",
+   "style": "bulb",
+   "fallbackColor": "#505860",
+   "fallbackLabel": "–",
+   "rules": [
+    {
+     "operator": "=",
+     "rawValue": "left",
+     "color": "#f2b705",
+     "label": "◀ left"
+    },
+    {
+     "operator": "=",
+     "rawValue": "right",
+     "color": "#f2b705",
+     "label": "right ▶"
+    }
+   ],
+   "foxglovePanelTitle": "Indicator"
+  },
+  "Indicator!p10": {
+   "path": "/car-1/state.motion",
+   "style": "bulb",
+   "fallbackColor": "#505860",
+   "fallbackLabel": "–",
+   "rules": [
+    {
+     "operator": "=",
+     "rawValue": "moving",
+     "color": "#2fbf5b",
+     "label": "moving"
+    },
+    {
+     "operator": "=",
+     "rawValue": "stopped",
+     "color": "#e5342b",
+     "label": "stopped"
+    },
+    {
+     "operator": "=",
+     "rawValue": "parked",
+     "color": "#4b8fe2",
+     "label": "parked"
+    }
+   ],
+   "foxglovePanelTitle": "Motion"
+  },
+  "StateTransitions!p11": {
+   "isSynced": true,
+   "paths": [
+    {
+     "value": "/car-1/state.motion",
+     "label": "Motion",
+     "enabled": true,
+     "timestampMethod": "receiveTime"
+    },
+    {
+     "value": "/car-1/state.light_ahead",
+     "label": "Light ahead",
+     "enabled": true,
+     "timestampMethod": "receiveTime"
+    },
+    {
+     "value": "/car-1/state.indicator",
+     "label": "Indicator",
+     "enabled": true,
+     "timestampMethod": "receiveTime"
+    },
+    {
+     "value": "/car-1/state.destination",
+     "label": "Destination",
+     "enabled": true,
+     "timestampMethod": "receiveTime"
+    }
+   ],
+   "foxglovePanelTitle": "On the way"
+  },
+  "Plot!p12": {
+   "xAxisVal": "timestamp",
+   "showLegend": true,
+   "isSynced": true,
+   "followingViewWidth": 60,
+   "paths": [
+    {
+     "value": "/car-1/signals.speed_kmh",
+     "label": "Speed, km/h",
+     "enabled": true,
+     "timestampMethod": "receiveTime"
+    },
+    {
+     "value": "/car-1/signals.accelerator_percent",
+     "label": "Accelerator, %",
+     "enabled": true,
+     "timestampMethod": "receiveTime"
+    }
+   ],
+   "foxglovePanelTitle": "Speed and pedals"
+  },
+  "Plot!p13": {
+   "xAxisVal": "timestamp",
+   "showLegend": true,
+   "isSynced": true,
+   "followingViewWidth": 60,
+   "paths": [
+    {
+     "value": "/car-1/imu.accel_x_mps2",
+     "label": "Forwards, m/s²",
+     "enabled": true,
+     "timestampMethod": "receiveTime"
+    },
+    {
+     "value": "/car-1/imu.accel_y_mps2",
+     "label": "Left, m/s²",
+     "enabled": true,
+     "timestampMethod": "receiveTime"
+    },
+    {
+     "value": "/car-1/imu.gyro_z_dps",
+     "label": "Turning, °/s",
+     "enabled": true,
+     "timestampMethod": "receiveTime"
+    }
+   ],
+   "foxglovePanelTitle": "IMU"
+  },
+  "DiagnosticSummary!p14": {
+   "minLevel": 0,
+   "pinnedIds": [],
+   "hardwareIdFilter": "",
+   "topicToRender": "/diagnostics",
+   "sortByLevel": true,
+   "secondsUntilStale": 5,
+   "foxglovePanelTitle": "Diagnostics – summary"
+  },
+  "DiagnosticStatusPanel!p15": {
+   "topicToRender": "/diagnostics",
+   "selectedHardwareId": "car-1",
+   "selectedName": "Camera",
+   "secondsUntilStale": 5,
+   "foxglovePanelTitle": "Diagnostics – camera"
+  },
+  "RosOut!p16": {
+   "topicToRender": "/events",
+   "minLogLevel": 1,
+   "searchTerms": [],
+   "foxglovePanelTitle": "Events"
+  },
+  "Audio!p17": {
+   "topic": "/car-1/audio",
+   "volume": 0.5,
+   "muted": false,
+   "color": "#b56be0",
+   "slidingViewWidth": 10,
+   "foxglovePanelTitle": "Audio"
+  },
+  "SourceInfo!p18": {
+   "foxglovePanelTitle": "Data source info"
+  },
+  "RawMessages!p19": {
+   "topicPath": "/car-1/state",
+   "foxglovePanelTitle": "State of the car"
+  },
+  "Tab!p20": {
+   "activeTabIdx": 0,
+   "tabs": [
+    {
+     "title": "Drive",
+     "layout": {
+      "direction": "row",
+      "first": {
+       "direction": "column",
+       "first": "Image!p1",
+       "second": "map!p4",
+       "splitPercentage": 64
+      },
+      "second": {
+       "direction": "column",
+       "first": "Image!p3",
+       "second": "3D!p2",
+       "splitPercentage": 50
+      },
+      "splitPercentage": 58
+     }
+    },
+    {
+     "title": "Dashboard",
+     "layout": {
+      "direction": "column",
+      "first": {
+       "direction": "row",
+       "first": {
+        "direction": "row",
+        "first": {
+         "direction": "row",
+         "first": "Gauge!p5",
+         "second": "Gauge!p6",
+         "splitPercentage": 50
+        },
+        "second": "Gauge!p7",
+        "splitPercentage": 66
+       },
+       "second": {
+        "direction": "row",
+        "first": "Indicator!p8",
+        "second": {
+         "direction": "row",
+         "first": "Indicator!p9",
+         "second": "Indicator!p10",
+         "splitPercentage": 50
+        },
+        "splitPercentage": 34
+       },
+       "splitPercentage": 55
+      },
+      "second": {
+       "direction": "row",
+       "first": {
+        "direction": "column",
+        "first": "Plot!p12",
+        "second": "Plot!p13",
+        "splitPercentage": 50
+       },
+       "second": "StateTransitions!p11",
+       "splitPercentage": 55
+      },
+      "splitPercentage": 36
+     }
+    },
+    {
+     "title": "Diagnostics",
+     "layout": {
+      "direction": "row",
+      "first": {
+       "direction": "column",
+       "first": "DiagnosticSummary!p14",
+       "second": {
+        "direction": "column",
+        "first": "DiagnosticStatusPanel!p15",
+        "second": "Audio!p17",
+        "splitPercentage": 60
+       },
+       "splitPercentage": 36
+      },
+      "second": {
+       "direction": "column",
+       "first": "RosOut!p16",
+       "second": {
+        "direction": "row",
+        "first": "RawMessages!p19",
+        "second": "SourceInfo!p18",
+        "splitPercentage": 40
+       },
+       "splitPercentage": 45
+      },
+      "splitPercentage": 50
+     }
+    }
+   ]
+  }
+ },
+ "globalVariables": {},
+ "userNodes": {},
+ "playbackConfig": {
+  "speed": 1
+ },
+ "layout": "Tab!p20"
+}

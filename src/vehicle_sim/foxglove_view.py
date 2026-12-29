@@ -12,7 +12,7 @@ On a real place also:
   /scene/trip            the way of the first vehicle to its destination
   and those of dashboard.py
 With Webots also, 10 Hz:
-  /<vehicle>/camera, /<vehicle>/calibration, /<vehicle>/lidar
+  /<vehicle>/camera, /<vehicle>/chase, /<vehicle>/calibration, /<vehicle>/lidar
 """
 
 import colorsys
@@ -229,9 +229,11 @@ class FoxgloveView:
 
     def open_sensors(self, name: str, width: int, height: int) -> None:
         self._sensor_car = name
-        self._camera = CompressedImageChannel(f"/{name}/camera", context=self._context)
+        self._pictures = {
+            "camera": CompressedImageChannel(f"/{name}/camera", context=self._context)
+        }
         self._calibration = CameraCalibrationChannel(f"/{name}/calibration", context=self._context)
-        self._lidar = PointCloudChannel(f"/{name}/lidar", context=self._context)
+        self._lidar = None
         focal = width / 2 / math.tan(webots_world.CAMERA_ANGLE / 2)
         self._lens = {
             "width": width,
@@ -240,27 +242,33 @@ class FoxgloveView:
             "P": [focal, 0, width / 2, 0, 0, focal, height / 2, 0, 0, 0, 1, 0],
         }
 
-    def show_frame(self, frame: Frame) -> None:
-        name, nanos = self._sensor_car, self._nanos(frame.time_s)
-        stamp, camera, lidar = _stamp(nanos), f"{name}/camera", f"{name}/lidar"
-        self._transforms.log(
-            FrameTransforms(
-                transforms=[
-                    _frame(nanos, name, lidar, webots_world.LIDAR_AT, _turned(0.0)),
-                    # The camera frame of ROS and OpenCV: x right, y down, z into the picture.
-                    _frame(nanos, name, camera, webots_world.CAMERA_AT,
-                           Quaternion(x=-0.5, y=0.5, z=-0.5, w=0.5)),
-                ]
-            ),
-            log_time=nanos,
-        )  # fmt: skip
-        self._camera.log(
-            CompressedImage(timestamp=stamp, frame_id=camera, data=frame.jpeg, format="jpeg"),
+    def show_picture(self, time_s: float, jpeg: bytes, view: str = "camera") -> None:
+        """From the camera of the car, or from the one that follows it, "chase"."""
+        name, nanos = self._sensor_car, self._nanos(time_s)
+        stamp, frame = _stamp(nanos), f"{name}/{view}"
+        if view not in self._pictures:
+            self._pictures[view] = CompressedImageChannel(f"/{frame}", context=self._context)
+        self._pictures[view].log(
+            CompressedImage(timestamp=stamp, frame_id=frame, data=jpeg, format="jpeg"),
             log_time=nanos,
         )
+        if view != "camera":
+            return
+        # The camera frame of ROS and OpenCV: x right, y down, z into the picture.
+        place = _frame(nanos, name, frame, webots_world.CAMERA_AT,
+                       Quaternion(x=-0.5, y=0.5, z=-0.5, w=0.5))  # fmt: skip
+        self._transforms.log(FrameTransforms(transforms=[place]), log_time=nanos)
         self._calibration.log(
-            CameraCalibration(timestamp=stamp, frame_id=camera, **self._lens), log_time=nanos
+            CameraCalibration(timestamp=stamp, frame_id=frame, **self._lens), log_time=nanos
         )
+
+    def show_lidar(self, frame: Frame) -> None:
+        name, nanos = self._sensor_car, self._nanos(frame.time_s)
+        stamp, lidar = _stamp(nanos), f"{name}/lidar"
+        if self._lidar is None:
+            self._lidar = PointCloudChannel(f"/{lidar}", context=self._context)
+        place = _frame(nanos, name, lidar, webots_world.LIDAR_AT, _turned(0.0))
+        self._transforms.log(FrameTransforms(transforms=[place]), log_time=nanos)
         self._lidar.log(
             PointCloud(
                 timestamp=stamp,

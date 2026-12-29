@@ -24,6 +24,9 @@ def main() -> None:
                         help="Also save what Foxglove shows.")  # fmt: skip
     parser.add_argument("--sensors", action="store_true",
                         help="Camera and LiDAR on the first vehicle, by Webots.")  # fmt: skip
+    parser.add_argument("--unreal", action="store_true",
+                        help="Pictures by Unreal Engine, once it connects.")  # fmt: skip
+    parser.add_argument("--unreal-port", type=int, default=7830, help="Port for Unreal.")
     parser.add_argument("--webots", type=Path, metavar="FOLDER",
                         help="Where Webots is, if not in the usual place.")  # fmt: skip
     parser.add_argument("--grid", action="store_true",
@@ -35,8 +38,8 @@ def main() -> None:
         parser.error("--vehicles must be from 1 to 100")
     if args.record and args.no_foxglove:
         parser.error("--record needs Foxglove")
-    if args.sensors and (args.no_foxglove or args.grid):
-        parser.error("--sensors needs Foxglove and the real streets")
+    if (args.sensors or args.unreal) and (args.no_foxglove or args.grid):
+        parser.error("--sensors and --unreal need Foxglove and the real streets")
     settings = {"vehicles": args.vehicles, "seconds": args.minutes * 60, "seed": args.seed}
     scenario = sumo.Scenario(**settings) if args.grid else sumo.on_place("munich", **settings)
     options = live.LiveOptions(
@@ -45,6 +48,7 @@ def main() -> None:
         foxglove_port=None if args.no_foxglove else args.foxglove_port,
         recording=args.record,
         sensors=args.sensors,
+        unreal_port=args.unreal_port if args.unreal else None,
         webots=args.webots,
     )
     print(f"Stream on {args.host}:{args.port}: send a name, from car-1 to car-{args.vehicles}")

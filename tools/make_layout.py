@@ -1,4 +1,4 @@
-"""Write the layout for Foxglove: ``uv run python tools/make_layout.py``.
+"""Write the layouts for Foxglove: ``uv run python tools/make_layout.py``.
 
 It is the format that *Import from file* reads. The one of ``foxglove.layouts`` is another.
 """
@@ -7,7 +7,7 @@ import json
 from itertools import count
 from pathlib import Path
 
-TARGET = Path(__file__).parents[1] / "layouts/one-car.json"
+FOLDER = Path(__file__).parents[1] / "layouts"
 CAR = "car-1"
 number = count(1)
 panels: dict[str, dict] = {}
@@ -70,9 +70,12 @@ def plot(title: str, *lines: tuple[str, str]) -> str:
     )  # fmt: skip
 
 
-def drive() -> dict:
+def drive(unreal: bool) -> dict:
     everything = ["/scene", "/scene/cars", "/scene/lights", "/scene/trip", f"/{CAR}/boxes"]
-    behind = view("Car", 11, 74, "#9fc3e6", everything)
+    if unreal:
+        behind = panel("Image", "Car", imageMode={"imageTopic": f"/{CAR}/chase"})
+    else:
+        behind = view("Car", 11, 74, "#9fc3e6", everything)
     lidar = view("LiDAR", 45, 50, "#0b0f16", ["/scene/cars", f"/{CAR}/boxes", f"/{CAR}/lidar"])
     camera = panel("Image", "Camera", imageMode={
         "imageTopic": f"/{CAR}/camera", "calibrationTopic": f"/{CAR}/calibration",
@@ -127,14 +130,22 @@ def diagnostics() -> dict:
     return row(column(summary, column(detail, audio, 60), 36), column(log, row(raw, info, 40), 45))
 
 
-def main() -> None:
-    tabs = [("Drive", drive()), ("Dashboard", dashboard()), ("Diagnostics", diagnostics())]
+def write(name: str, unreal: bool) -> None:
+    global number
+    number = count(1)
+    panels.clear()
+    tabs = [("Drive", drive(unreal)), ("Dashboard", dashboard()), ("Diagnostics", diagnostics())]
     tab = panel("Tab", activeTabIdx=0,
                 tabs=[{"title": title, "layout": layout} for title, layout in tabs])  # fmt: skip
     layout = {"configById": panels, "globalVariables": {}, "userNodes": {},
               "playbackConfig": {"speed": 1}, "layout": tab}  # fmt: skip
-    TARGET.parent.mkdir(exist_ok=True)
-    TARGET.write_text(json.dumps(layout, indent=1, ensure_ascii=False) + "\n")
+    FOLDER.mkdir(exist_ok=True)
+    (FOLDER / name).write_text(json.dumps(layout, indent=1, ensure_ascii=False) + "\n")
+
+
+def main() -> None:
+    write("one-car.json", unreal=False)
+    write("unreal.json", unreal=True)
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ from vehicle_sim import fleet, place, sumo
 from vehicle_sim.dashboard import Health
 from vehicle_sim.foxglove_view import FoxgloveView, car_pose
 from vehicle_sim.stream import StreamServer
+from vehicle_sim.unreal_link import UnrealLink
 from vehicle_sim.webots_sensors import WebotsSensors
 
 
@@ -20,6 +21,7 @@ class LiveOptions:
     foxglove_port: int | None = 8765  # None: no Foxglove
     recording: Path | None = None  # an MCAP file, only with Foxglove
     sensors: bool = False  # camera and LiDAR on the first vehicle: a real place and Foxglove
+    unreal_port: int | None = None  # pictures by Unreal: a real place and Foxglove
     webots: Path | None = None  # the folder of Webots; None: where it usually is
     picture: tuple[int, int] = (1280, 720)
 
@@ -39,6 +41,8 @@ class LiveReport:
     late_steps: int = 0  # by more than one step
     frames: int = 0  # pictures and LiDAR turns shown, 10 a second when all is well
     frames_skipped: int = 0
+    unreal_frames: int = 0
+    unreal_skipped: int = 0
     late_ms_by_minute: list[float] = field(default_factory=list)  # the latest of each minute
 
     def as_dict(self) -> dict:
@@ -56,10 +60,11 @@ async def run(
     everyone = [sumo.vehicle_name(n) for n in range(1, scenario.vehicles + 1)]
     first = everyone[0]
     stream = StreamServer(frozenset(everyone))
-    view = sensors = None
+    view = sensors = unreal = None
     busy = late_ms = 0.0
     points = 0
-    if options.sensors and (scenario.place is None or options.foxglove_port is None):
+    looks = options.sensors or options.unreal_port is not None
+    if looks and (scenario.place is None or options.foxglove_port is None):
         raise ValueError("camera and LiDAR need a real place and Foxglove")
     with tempfile.TemporaryDirectory(prefix="vehicle-sim-") as work:
         traffic = sumo.Traffic(scenario, Path(work))
@@ -72,9 +77,12 @@ async def run(
             if view and scenario.place:
                 scene = place.load(scenario.place)
                 view.open_place(scene, scenario.origin, everyone, traffic.trips[first])
+                if looks:
+                    view.open_sensors(first, *options.picture)
+                if options.unreal_port is not None:
+                    unreal = UnrealLink(len(everyone), options.unreal_port, *options.picture)
                 if options.sensors:
                     sensors = WebotsSensors(scene, everyone[1:], options.webots, *options.picture)
-                    view.open_sensors(first, *options.picture)
                     await asyncio.to_thread(sensors.wait)
             if ready:
                 ready.set()
@@ -102,13 +110,22 @@ async def run(
                         view.show_place(batches, traffic.lights, batches[first].trip, health)
                 if sensors:
                     if frame := sensors.frame():
-                        view.show_frame(frame)
+                        view.show_lidar(frame)
+                        if not (unreal and unreal.connected):
+                            view.show_picture(frame.time_s, frame.jpeg)
                         report.frames += 1
                         points = len(frame.points) // 12
-                    if batches[first].gps:  # ten times a second
-                        poses = {n: car_pose(scenario.origin, b) for n, b in batches.items()}
-                        lamps = scene.lamps(traffic.lights)
-                        sensors.ask(batches[first].signals[-1].time_s, poses, first, lamps)
+                if unreal and (seen := unreal.pictures()):
+                    for name, jpeg in seen.jpegs.items():
+                        view.show_picture(seen.time_s, jpeg, name)
+                    report.unreal_frames += 1
+                if (sensors or unreal) and batches[first].gps:  # ten times a second
+                    poses = {n: car_pose(scenario.origin, b) for n, b in batches.items()}
+                    lamps, now_s = scene.lamps(traffic.lights), batches[first].signals[-1].time_s
+                    if sensors:
+                        sensors.ask(now_s, poses, first, lamps)
+                    if unreal:
+                        unreal.ask(now_s, [poses[name] for name in everyone], lamps)
                 report.values += sum(batch.values for batch in batches.values())
                 report.simulated_s = time_s
                 now = time.monotonic()
@@ -132,6 +149,9 @@ async def run(
             if sensors:
                 sensors.close()
                 report.frames_skipped = sensors.skipped
+            if unreal:
+                unreal.close()
+                report.unreal_skipped = unreal.skipped
             if view:
                 view.close()
             steps.close()

@@ -31,6 +31,13 @@ It has three tabs:
 
 Without `--sensors` it does not need Webots, and there is no camera or LiDAR.
 
+### Pictures by Unreal Engine (in progress)
+
+With `--unreal`, Unreal Engine can connect to port 7830, follow the traffic and send back two pictures: from
+the camera of the car and from behind it. [unreal_link.py](src/vehicle_sim/unreal_link.py) explains how they
+talk. `tools/make_unreal.py` writes the streets, the houses and the car for Unreal, and
+[layouts/unreal.json](layouts/unreal.json) shows the result. The Unreal project itself is not here yet.
+
 ### More cars
 
 ```bash
@@ -44,6 +51,7 @@ kept up with the clock.
 |---|---|---|
 | `--vehicles` | 1 | Vehicles on the road, up to 100. |
 | `--sensors` | | Camera and LiDAR on the first vehicle. |
+| `--unreal` | | Pictures by Unreal Engine, once it connects to `--unreal-port` (7830). |
 | `--webots FOLDER` | `WEBOTS_HOME`, or the usual place | Where Webots is. |
 | `--minutes` | 15 | Length of the run. |
 | `--seed` | 1 | The same seed gives the same drive. |
